@@ -2341,7 +2341,9 @@ export default function Grounds3D({
         }
         playerRig.root.position.y = playerAirY;
         if (Math.abs(mx) > 0.08 || Math.abs(mz) > 0.08) {
-          _moveVec.set(mx, 0, mz);
+          const cosY = Math.cos(camYaw);
+          const sinY = Math.sin(camYaw);
+          _moveVec.set(mx * cosY + mz * sinY, 0, -mx * sinY + mz * cosY);
           if (_moveVec.length() > 1) _moveVec.normalize();
           const walkSpeed = sprinting ? 10.2 : 6.4;
           walkVelX = THREE.MathUtils.damp(walkVelX, _moveVec.x * walkSpeed, 12, dt);
@@ -3876,7 +3878,7 @@ export default function Grounds3D({
 
       {/* Quick Controls */}
       {deviceMode === 'mobile' ? (
-        <div className="pointer-events-none fixed inset-x-2.5 bottom-2.5 flex items-end justify-between gap-2 z-30">
+        <div className="pointer-events-none fixed inset-x-2.5 bottom-8 flex items-end justify-between gap-2 z-30">
           <div className="pointer-events-auto shrink-0">
             <VirtualJoystick
               label={inVehicle ? 'قيادة السيارة' : 'تحرك بالساحة'}
