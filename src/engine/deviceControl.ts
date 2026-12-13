@@ -44,7 +44,7 @@ export const DEFAULT_CONTROLS_CONFIG: CustomControlsConfig = {
     camera: 9, // Start / Options
   },
   mobileLayout: {
-    moveStick: { xPct: 12, yPct: 76, scale: 1 },
+    moveStick: { xPct: 12, yPct: 68, scale: 1 },
     sprint: { xPct: 24, yPct: 83, scale: 1 },
     aimStick: { xPct: 88, yPct: 77, scale: 1 },
     shoot: { xPct: 75, yPct: 68, scale: 1.08 },
