@@ -1136,15 +1136,6 @@ export default function TrainingDrill3D({
             </div>
 
             <div className="pointer-events-auto flex items-end gap-2 touch-none">
-              <VirtualJoystick
-                label="توجيه"
-                size={72}
-                accent="sky"
-                onVector={(x, z) => {
-                  actionRef.current.aimX = x;
-                  actionRef.current.aimZ = z;
-                }}
-              />
               {drill === 'defending' ? (
                 <button
                   type="button"

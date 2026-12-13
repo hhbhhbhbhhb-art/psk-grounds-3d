@@ -584,25 +584,6 @@ export default function OnlineMatch3D({
               />
             </div>
 
-            <div
-              className="pointer-events-auto fixed -translate-x-1/2 -translate-y-1/2 touch-none"
-              style={{
-                left: `${controls.mobileLayout.aimStick.xPct}%`,
-                top: `${controls.mobileLayout.aimStick.yPct}%`,
-                transform: `translate(-50%, -50%) scale(${controls.mobileLayout.aimStick.scale})`,
-              }}
-            >
-              <VirtualJoystick
-                label="توجيه"
-                size={84}
-                accent="sky"
-                onVector={(x, z) => {
-                  touchCtrlRef.current.aimX = x;
-                  touchCtrlRef.current.aimZ = z;
-                }}
-              />
-            </div>
-
             <button
               type="button"
               onPointerDown={(e) => {

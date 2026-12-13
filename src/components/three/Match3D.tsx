@@ -2316,25 +2316,6 @@ export default function Match3D({
               />
             </div>
 
-            <div
-              style={{
-                left: `${controlsCfg.mobileLayout.aimStick.xPct}%`,
-                top: `${controlsCfg.mobileLayout.aimStick.yPct}%`,
-                transform: `translate(-50%, -50%) scale(${controlsCfg.mobileLayout.aimStick.scale})`,
-              }}
-              className="pointer-events-auto fixed"
-            >
-              <VirtualJoystick
-                label="التوجيه"
-                size={92}
-                accent="sky"
-                onVector={(ax, az) => {
-                  controlsRef.current.aimX = ax;
-                  controlsRef.current.aimZ = az;
-                }}
-              />
-            </div>
-
             {(
               [
                 {
