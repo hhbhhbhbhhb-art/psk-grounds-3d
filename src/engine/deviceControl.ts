@@ -139,8 +139,8 @@ export const GAMEPAD_ACTION_LABELS: Record<GamepadActionKey, string> = {
 };
 
 export const MOBILE_CONTROL_LABELS: Record<MobileControlId, { label: string; color: string }> = {
-  moveStick: { label: 'عصا المشي', color: '#10b981' },
-  aimStick: { label: 'عصا التوجيه', color: '#0ea5e9' },
+  moveStick: { label: 'أسهم المشي', color: '#10b981' },
+  aimStick: { label: 'التوجيه (بالضغط)', color: '#0ea5e9' },
   sprint: { label: 'سبرنت', color: '#f59e0b' },
   pass: { label: 'تمرير', color: '#0284c7' },
   shoot: { label: 'تسديد', color: '#059669' },
