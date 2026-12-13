@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1524"/>
+      <stop offset="100%" stop-color="#080d14"/>
+    </linearGradient>
+    <linearGradient id="emerald" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#10b981" stroke-opacity="0.25" stroke-width="6"/>
+  <!-- Shield -->
+  <path d="M256 76 L396 132 V248 C396 340 332 406 256 438 C180 406 116 340 116 248 V132 Z"
+        fill="#0f1b2e" stroke="url(#gold)" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M256 98 L374 146 V246 C374 324 318 380 256 410 C194 380 138 324 138 246 V146 Z"
+        fill="none" stroke="url(#emerald)" stroke-width="5" stroke-opacity="0.8"/>
+  <!-- Football circle -->
+  <circle cx="256" cy="252" r="76" fill="#f8fafc" stroke="#0f172a" stroke-width="6"/>
+  <!-- Pentagon center + panels -->
+  <polygon points="256,210 296,239 281,286 231,286 216,239" fill="#0f172a"/>
+  <line x1="256" y1="210" x2="256" y2="176" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>
+  <line x1="296" y1="239" x2="328" y2="226" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>
+  <line x1="281" y1="286" x2="306" y2="314" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>
+  <line x1="231" y1="286" x2="206" y2="314" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>
+  <line x1="216" y1="239" x2="184" y2="226" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>
+  <!-- Top crown star -->
+  <polygon points="256,118 265,139 288,141 270,155 276,178 256,165 236,178 242,155 224,141 247,139" fill="url(#gold)"/>
+</svg>
