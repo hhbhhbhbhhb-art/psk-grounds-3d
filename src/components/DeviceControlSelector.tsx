@@ -299,7 +299,7 @@ export function VirtualJoystick({
 
   return (
     <div className="flex flex-col items-center gap-1 select-none touch-none">
-      <div className="grid grid-cols-3 gap-1 items-center justify-items-center">
+      <div dir="ltr" className="grid grid-cols-3 gap-1 items-center justify-items-center">
         <div />
         {renderArrowBtn('up', '▲')}
         <div />

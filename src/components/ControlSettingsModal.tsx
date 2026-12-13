@@ -188,7 +188,7 @@ export default function ControlSettingsModal({ onClose }: ControlSettingsModalPr
         {activeTab === 'mobile' && (
           <div className="space-y-3">
             <div className="text-xs text-slate-300 bg-[#080d14] border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-              <span>اسحب أي زر أو عصا تحكم في المعاينة التالية لتضعها في المكان المناسب لك أثناء اللعب بالعرض:</span>
+              <span>اسحب أي زر أو أسهم المشي في المعاينة التالية لتضعها في المكان المناسب لك أثناء اللعب بالعرض (التوجيه على الجوال بالضغط على الشاشة):</span>
               <div className="flex items-center gap-2">
                 <span className="text-slate-400">حجم ({MOBILE_CONTROL_LABELS[selectedMobileId].label}):</span>
                 <input
@@ -238,37 +238,53 @@ export default function ControlSettingsModal({ onClose }: ControlSettingsModalPr
                 معاينة شاشة المباراة (اسحب الأزرار هنا)
               </div>
 
-              {(Object.keys(cfg.mobileLayout) as MobileControlId[]).map((id) => {
-                const pos = cfg.mobileLayout[id];
-                const meta = MOBILE_CONTROL_LABELS[id];
-                const isStick = id === 'moveStick' || id === 'aimStick';
-                const isSelected = selectedMobileId === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      draggingIdRef.current = id;
-                      setSelectedMobileId(id);
-                      stageRef.current?.setPointerCapture?.(e.pointerId);
-                    }}
-                    style={{
-                      left: `${pos.xPct}%`,
-                      top: `${pos.yPct}%`,
-                      transform: `translate(-50%, -50%) scale(${pos.scale})`,
-                      backgroundColor: isStick ? 'rgba(15,23,42,0.85)' : meta.color,
-                      borderColor: isSelected ? '#ffffff' : 'rgba(255,255,255,0.4)',
-                    }}
-                    className={`absolute rounded-full border-2 text-white font-extrabold shadow-xl cursor-grab active:cursor-grabbing flex items-center justify-center touch-none ${
-                      isStick ? 'w-16 h-16 text-[10px]' : 'w-11 h-11 text-[10px]'
-                    }`}
-                  >
-                    {meta.label}
-                  </button>
-                );
-              })}
+              {(Object.keys(cfg.mobileLayout) as MobileControlId[])
+                .filter((id) => id !== 'aimStick')
+                .map((id) => {
+                  const pos = cfg.mobileLayout[id];
+                  const meta = MOBILE_CONTROL_LABELS[id];
+                  const isDpad = id === 'moveStick';
+                  const isSelected = selectedMobileId === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        draggingIdRef.current = id;
+                        setSelectedMobileId(id);
+                        stageRef.current?.setPointerCapture?.(e.pointerId);
+                      }}
+                      style={{
+                        left: `${pos.xPct}%`,
+                        top: `${pos.yPct}%`,
+                        transform: `translate(-50%, -50%) scale(${pos.scale})`,
+                        backgroundColor: isDpad ? 'rgba(15,23,42,0.9)' : meta.color,
+                        borderColor: isSelected ? '#ffffff' : 'rgba(255,255,255,0.45)',
+                      }}
+                      className={`absolute border-2 text-white font-extrabold shadow-xl cursor-grab active:cursor-grabbing flex items-center justify-center touch-none ${
+                        isDpad ? 'w-16 h-16 rounded-2xl text-[9px]' : 'w-11 h-11 rounded-full text-[10px]'
+                      }`}
+                    >
+                      {isDpad ? (
+                        <div dir="ltr" className="grid grid-cols-3 gap-0.5 leading-none items-center justify-items-center">
+                          <span />
+                          <span>▲</span>
+                          <span />
+                          <span>◀</span>
+                          <span className="text-[7px] text-emerald-300">مشي</span>
+                          <span>▶</span>
+                          <span />
+                          <span>▼</span>
+                          <span />
+                        </div>
+                      ) : (
+                        meta.label
+                      )}
+                    </button>
+                  );
+                })}
             </div>
           </div>
         )}
