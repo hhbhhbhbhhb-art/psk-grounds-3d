@@ -243,76 +243,75 @@ export function VirtualJoystick({
   size?: number;
   accent?: 'emerald' | 'sky';
 }) {
-  const padRef = useRef<HTMLDivElement | null>(null);
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
-  const activePointerId = useRef<number | null>(null);
+  const dirsRef = useRef({ up: false, down: false, left: false, right: false });
+  const [activeDirs, setActiveDirs] = useState({ up: false, down: false, left: false, right: false });
 
-  const maxDist = size * 0.34;
-
-  const updateFromClient = (clientX: number, clientY: number) => {
-    const el = padRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    let dx = clientX - cx;
-    let dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
-    if (dist > maxDist) {
-      dx = (dx / dist) * maxDist;
-      dy = (dy / dist) * maxDist;
-    }
-    setKnob({ x: dx, y: dy });
-    onVector(Number((dx / maxDist).toFixed(2)), Number((dy / maxDist).toFixed(2)));
+  const emit = (next: { up: boolean; down: boolean; left: boolean; right: boolean }) => {
+    dirsRef.current = next;
+    setActiveDirs(next);
+    const x = (next.right ? 1 : 0) - (next.left ? 1 : 0);
+    const z = (next.down ? 1 : 0) - (next.up ? 1 : 0);
+    onVector(x, z);
   };
 
-  const reset = (e?: React.PointerEvent) => {
-    if (e) {
-      e.stopPropagation();
-    }
-    activePointerId.current = null;
-    setKnob({ x: 0, y: 0 });
-    onVector(0, 0);
+  const setDir = (dir: 'up' | 'down' | 'left' | 'right', pressed: boolean) => {
+    if (dirsRef.current[dir] === pressed) return;
+    emit({ ...dirsRef.current, [dir]: pressed });
   };
+
+  const btnSize = Math.max(36, Math.round(size * 0.36));
+  const accentRing = accent === 'sky' ? 'border-sky-400/60' : 'border-emerald-400/60';
+  const activeBg = accent === 'sky' ? 'bg-sky-500 text-slate-950' : 'bg-emerald-500 text-slate-950';
+
+  const renderArrowBtn = (dir: 'up' | 'down' | 'left' | 'right', icon: string) => (
+    <button
+      type="button"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          (e.currentTarget as HTMLButtonElement).setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+        setDir(dir, true);
+      }}
+      onPointerUp={(e) => {
+        e.stopPropagation();
+        setDir(dir, false);
+      }}
+      onPointerCancel={(e) => {
+        e.stopPropagation();
+        setDir(dir, false);
+      }}
+      onPointerLeave={(e) => {
+        e.stopPropagation();
+        setDir(dir, false);
+      }}
+      style={{ width: btnSize, height: btnSize }}
+      className={`rounded-xl border ${accentRing} flex items-center justify-center text-sm font-extrabold shadow-lg select-none touch-none transition-colors ${
+        activeDirs[dir] ? activeBg : 'bg-slate-950/85 text-white'
+      }`}
+    >
+      {icon}
+    </button>
+  );
 
   return (
-    <div className="flex flex-col items-center gap-0.5 select-none touch-none">
-      <div
-        ref={padRef}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          try {
-            (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
-          } catch {
-            // ignore capture errors on synthetic pointers
-          }
-          activePointerId.current = e.pointerId;
-          updateFromClient(e.clientX, e.clientY);
-        }}
-        onPointerMove={(e) => {
-          if (activePointerId.current !== e.pointerId) return;
-          e.preventDefault();
-          e.stopPropagation();
-          updateFromClient(e.clientX, e.clientY);
-        }}
-        onPointerUp={reset}
-        onPointerCancel={reset}
-        style={{ width: size, height: size }}
-        className={`relative rounded-full bg-slate-950/75 border-2 ${
-          accent === 'sky' ? 'border-sky-400/50' : 'border-emerald-400/50'
-        } flex items-center justify-center shadow-inner touch-none`}
-      >
+    <div className="flex flex-col items-center gap-1 select-none touch-none">
+      <div className="grid grid-cols-3 gap-1 items-center justify-items-center">
+        <div />
+        {renderArrowBtn('up', '▲')}
+        <div />
+        {renderArrowBtn('left', '◀')}
         <div
-          style={{
-            transform: `translate(${knob.x}px, ${knob.y}px)`,
-            width: size * 0.42,
-            height: size * 0.42,
-          }}
-          className={`rounded-full ${
-            accent === 'sky' ? 'bg-sky-400/90' : 'bg-emerald-400/90'
-          } shadow-lg pointer-events-none transition-transform duration-75`}
+          style={{ width: btnSize * 0.65, height: btnSize * 0.65 }}
+          className="rounded-full bg-slate-900/60 border border-slate-700/60"
         />
+        {renderArrowBtn('right', '▶')}
+        <div />
+        {renderArrowBtn('down', '▼')}
+        <div />
       </div>
       <span className="text-[10px] font-bold text-slate-200 drop-shadow">{label}</span>
     </div>
