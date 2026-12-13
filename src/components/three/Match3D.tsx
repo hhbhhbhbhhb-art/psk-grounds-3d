@@ -109,6 +109,7 @@ export default function Match3D({
   controlsCfgRef.current = controlsCfg;
 
   const [penaltyMode, setPenaltyMode] = useState(false);
+  const [hudCollapsed, setHudCollapsed] = useState(false);
 
   const homeClub = homeTeamOverride ?? getClubById(career.contract.clubId);
 
@@ -2070,8 +2071,18 @@ export default function Match3D({
       <MobileLandscapeGuard />
       <div ref={mountRef} className="w-full h-full" />
 
+      {/* Top HUD Toggle */}
+      <button
+        type="button"
+        onClick={() => setHudCollapsed((v) => !v)}
+        className="pointer-events-auto fixed top-2.5 left-2.5 z-30 px-2.5 py-1 rounded-lg bg-[#0b1320]/85 hover:bg-slate-800 border border-slate-600/70 text-[11px] font-extrabold text-slate-200 shadow-lg backdrop-blur-sm"
+      >
+        {hudCollapsed ? '👁️ إظهار الأعلى' : '👁️ إخفاء الأعلى'}
+      </button>
+
       {/* Top Scoreboard HUD */}
-      <div className="absolute top-3 inset-x-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+      {!hudCollapsed && (
+      <div className="absolute top-10 inset-x-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto bg-[#0b1320]/92 border border-slate-700/80 rounded-xl px-3.5 py-2 flex items-center gap-3">
           {competitionLabel && (
             <>
@@ -2146,6 +2157,7 @@ export default function Match3D({
           </button>
         </div>
       </div>
+      )}
 
       {/* Live Performance Event Toast */}
       {ratingEvent && !goalBanner && (

@@ -83,6 +83,7 @@ export default function TrainingDrill3D({
 }: TrainingDrill3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [timeLeft, setTimeLeft] = useState(38);
+  const [hudCollapsed, setHudCollapsed] = useState(false);
   const [hits, setHits] = useState(0);
   const [attempts, setAttempts] = useState(0);
   const [streak, setStreak] = useState(0);
@@ -1048,8 +1049,18 @@ export default function TrainingDrill3D({
     <div className="relative w-full h-screen bg-[#080d14] overflow-hidden select-none">
       <div ref={mountRef} className="w-full h-full" />
 
+      {/* Top HUD Toggle */}
+      <button
+        type="button"
+        onClick={() => setHudCollapsed((v) => !v)}
+        className="pointer-events-auto fixed top-2.5 left-2.5 z-30 px-2.5 py-1 rounded-lg bg-[#0b1320]/85 hover:bg-slate-800 border border-slate-600/70 text-[11px] font-extrabold text-slate-200 shadow-lg backdrop-blur-sm"
+      >
+        {hudCollapsed ? '👁️ إظهار الأعلى' : '👁️ إخفاء الأعلى'}
+      </button>
+
       {/* Top HUD */}
-      <div className="absolute top-2.5 sm:top-4 inset-x-2.5 sm:inset-x-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 pointer-events-none">
+      {!hudCollapsed && (
+      <div className="absolute top-10 sm:top-11 inset-x-2.5 sm:inset-x-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto bg-[#0b1320]/92 border border-slate-700/80 rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between sm:justify-start gap-2.5 sm:gap-4">
           <div className="min-w-0">
             <div className="text-[11px] sm:text-xs text-emerald-400 font-semibold truncate">{meta.title}</div>
@@ -1080,6 +1091,7 @@ export default function TrainingDrill3D({
           </button>
         </div>
       </div>
+      )}
 
       {feedbackNote && !done && (
         <div className="pointer-events-none absolute top-28 sm:top-24 left-1/2 -translate-x-1/2 w-[90vw] max-w-sm text-center px-4 py-2 rounded-xl bg-emerald-600/95 border border-emerald-300/40 text-white font-bold text-xs sm:text-sm shadow-lg">

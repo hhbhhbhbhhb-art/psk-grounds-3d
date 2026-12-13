@@ -766,6 +766,7 @@ export default function Grounds3D({
   const [incomingChallenge, setIncomingChallenge] = useState<IncomingGroundsChallenge | null>(null);
   const [incomingHouseInvite, setIncomingHouseInvite] = useState<IncomingHouseInvite | null>(null);
   const [quickPhoneBarOpen, setQuickPhoneBarOpen] = useState(false);
+  const [hudCollapsed, setHudCollapsed] = useState(false);
   const [quickPhoneTab, setQuickPhoneTab] = useState<'missions' | 'status' | 'online' | 'settings'>('missions');
   const [camSensitivity, setCamSensitivity] = useState<number>(1.0);
   const camSensitivityRef = useRef(1.0);
@@ -3112,8 +3113,18 @@ export default function Grounds3D({
         })}
       </div>
 
+      {/* Top HUD Bar Collapse/Expand Toggle */}
+      <button
+        type="button"
+        onClick={() => setHudCollapsed((v) => !v)}
+        className="pointer-events-auto fixed top-2.5 left-2.5 z-30 px-2.5 py-1 rounded-lg bg-[#0b1320]/85 hover:bg-slate-800 border border-slate-600/70 text-[11px] font-extrabold text-slate-200 shadow-lg backdrop-blur-sm"
+      >
+        {hudCollapsed ? '👁️ إظهار الأعلى' : '👁️ إخفاء الأعلى'}
+      </button>
+
       {/* Top HUD Bar */}
-      <div className="absolute top-2.5 inset-x-2.5 sm:inset-x-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+      {!hudCollapsed && (
+      <div className="absolute top-10 inset-x-2.5 sm:inset-x-4 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto space-y-1.5 max-w-[94vw] sm:max-w-md">
           <div className="bg-[#0b1320]/95 border border-slate-700 rounded-xl px-3.5 py-2 space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-amber-300">
@@ -3322,6 +3333,7 @@ export default function Grounds3D({
           </button>
         </div>
       </div>
+      )}
 
       {/* Incoming 1v1 Match Challenge Banner */}
       {incomingChallenge && (
