@@ -1254,9 +1254,45 @@ export default function Match3D({
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hitPoint = new THREE.Vector3();
 
+    let matchCamYaw = 0;
+    let matchCamPitch = 0.56;
+    let matchCamDist = 21;
+    let matchDragging = false;
+    let matchDragMoved = false;
+    let matchDragPtrId = -1;
+    let matchLastX = 0;
+    let matchLastY = 0;
+
     const onCanvasPointerDown = (e: PointerEvent) => {
+      if (e.button === 0 || e.pointerType === 'touch') {
+        matchDragging = true;
+        matchDragMoved = false;
+        matchDragPtrId = e.pointerId;
+        matchLastX = e.clientX;
+        matchLastY = e.clientY;
+      }
+    };
+
+    const onCanvasPointerMove = (e: PointerEvent) => {
+      if (!matchDragging || e.pointerId !== matchDragPtrId) return;
+      const dx = e.clientX - matchLastX;
+      const dy = e.clientY - matchLastY;
+      if (Math.hypot(dx, dy) > 4) matchDragMoved = true;
+      matchLastX = e.clientX;
+      matchLastY = e.clientY;
+      matchCamYaw -= dx * 0.0065;
+      matchCamPitch = THREE.MathUtils.clamp(matchCamPitch + dy * 0.0055, 0.16, 1.15);
+    };
+
+    const onCanvasPointerUp = (e: PointerEvent) => {
+      if (e.pointerId === matchDragPtrId) {
+        const wasTap = !matchDragMoved;
+        matchDragging = false;
+        matchDragPtrId = -1;
+        if (!wasTap) return;
+      }
       if (isManagerMode || !isUserControllable() || !userActor) return;
-      if (e.button !== 0) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
       const distToBall = userActor.pos.distanceTo(ball.position);
       if (ownerActor !== userActor && (ownerActor !== null || distToBall > 2.65)) return;
 
@@ -1276,7 +1312,15 @@ export default function Match3D({
       }
     };
 
+    const onCanvasWheel = (e: WheelEvent) => {
+      matchCamDist = THREE.MathUtils.clamp(matchCamDist + e.deltaY * 0.012, 12, 34);
+    };
+
     renderer.domElement.addEventListener('pointerdown', onCanvasPointerDown);
+    window.addEventListener('pointermove', onCanvasPointerMove);
+    window.addEventListener('pointerup', onCanvasPointerUp);
+    window.addEventListener('pointercancel', onCanvasPointerUp);
+    renderer.domElement.addEventListener('wheel', onCanvasWheel, { passive: true });
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
@@ -1616,7 +1660,13 @@ export default function Match3D({
           const maxSpd = sprinting ? paceBase * 1.28 : paceBase;
 
           if (Math.abs(mx) > 0.06 || Math.abs(mz) > 0.06) {
-            _v1.set(mx, 0, mz);
+            if (controlsRef.current.cameraMode === 'broadcast' && Math.abs(matchCamYaw) < 0.01) {
+              _v1.set(mz, 0, -mx);
+            } else {
+              const cosY = Math.cos(matchCamYaw);
+              const sinY = Math.sin(matchCamYaw);
+              _v1.set(mx * cosY + mz * sinY, 0, -mx * sinY + mz * cosY);
+            }
             if (_v1.length() > 1) _v1.normalize();
             actor.vel.x = THREE.MathUtils.damp(actor.vel.x, _v1.x * maxSpd, 13, dt);
             actor.vel.z = THREE.MathUtils.damp(actor.vel.z, _v1.z * maxSpd, 13, dt);
@@ -2004,20 +2054,38 @@ export default function Match3D({
         camera.position.z = THREE.MathUtils.damp(camera.position.z, HALF_L + 4.8, 5, rawDt);
         camera.lookAt(ball.position.x * 0.55, 0.9, Math.min(24, ball.position.z - 2));
       } else if (controlsRef.current.cameraMode === 'pro') {
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, focusX, 4.5, rawDt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, 12.5, 4.5, rawDt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, focusZ + 17.5, 4.5, rawDt);
-        camera.lookAt(focusX, 0.7, focusZ - 6);
+        const horizDist = Math.cos(matchCamPitch) * matchCamDist;
+        const vertDist = Math.sin(matchCamPitch) * matchCamDist;
+        const desiredX = focusX + Math.sin(matchCamYaw) * horizDist;
+        const desiredZ = focusZ + Math.cos(matchCamYaw) * horizDist;
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredX, 6, rawDt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, 1.5 + vertDist, 6, rawDt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredZ, 6, rawDt);
+        camera.lookAt(
+          focusX - Math.sin(matchCamYaw) * 4,
+          0.7,
+          focusZ - Math.cos(matchCamYaw) * 4
+        );
       } else if (controlsRef.current.cameraMode === 'tactical') {
         camera.position.x = THREE.MathUtils.damp(camera.position.x, 50, 4, rawDt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, 40, 4, rawDt);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, ball.position.z * 0.14, 4, rawDt);
         camera.lookAt(0, 0, ball.position.z * 0.1);
       } else {
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, 30, 4, rawDt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, 24, 4, rawDt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, focusZ + 8, 4, rawDt);
-        camera.lookAt(0, 0.5, focusZ);
+        if (Math.abs(matchCamYaw) > 0.01) {
+          const tvDist = 34;
+          const horizDist = Math.cos(matchCamPitch) * tvDist;
+          const vertDist = Math.sin(matchCamPitch) * tvDist;
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, Math.sin(matchCamYaw) * horizDist, 5, rawDt);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, 4 + vertDist, 5, rawDt);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, focusZ + Math.cos(matchCamYaw) * horizDist, 5, rawDt);
+          camera.lookAt(0, 0.5, focusZ);
+        } else {
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, 30, 4, rawDt);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, 24, 4, rawDt);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, focusZ + 8, 4, rawDt);
+          camera.lookAt(0, 0.5, focusZ);
+        }
       }
 
       renderer.render(scene, camera);
@@ -2032,6 +2100,10 @@ export default function Match3D({
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       renderer.domElement.removeEventListener('pointerdown', onCanvasPointerDown);
+      window.removeEventListener('pointermove', onCanvasPointerMove);
+      window.removeEventListener('pointerup', onCanvasPointerUp);
+      window.removeEventListener('pointercancel', onCanvasPointerUp);
+      renderer.domElement.removeEventListener('wheel', onCanvasWheel);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
@@ -2228,7 +2300,7 @@ export default function Match3D({
             <div
               style={{
                 left: `${controlsCfg.mobileLayout.moveStick.xPct}%`,
-                top: `${controlsCfg.mobileLayout.moveStick.yPct}%`,
+                top: `${Math.min(68, controlsCfg.mobileLayout.moveStick.yPct)}%`,
                 transform: `translate(-50%, -50%) scale(${controlsCfg.mobileLayout.moveStick.scale})`,
               }}
               className="pointer-events-auto fixed"
