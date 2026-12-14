@@ -1858,10 +1858,16 @@ async function startServer() {
   });
 
   app.post('/api/auth/login', (req: Request, res: Response) => {
-    const body = req.body as { name?: unknown; email?: unknown; password?: unknown };
+    const body = req.body as {
+      name?: unknown;
+      email?: unknown;
+      password?: unknown;
+      backupAccount?: Partial<StoredAccount>;
+    };
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
+    const backupAcc = body?.backupAccount;
 
     if (!email || !password) {
       res.status(400).json({ error: 'أدخل الايميل والرمز.' });
@@ -1921,10 +1927,33 @@ async function startServer() {
       return;
     }
 
-    const acc = db.accounts.find((a) => a.email.toLowerCase() === email);
+    let acc = db.accounts.find((a) => a.email.toLowerCase() === email);
+    if (!acc && backupAcc && typeof backupAcc.email === 'string' && backupAcc.email.toLowerCase() === email && Array.isArray(backupAcc.careers)) {
+      const now = new Date().toISOString();
+      const restoredAcc: StoredAccount = {
+        id: typeof backupAcc.id === 'string' && backupAcc.id ? backupAcc.id : `acc_${crypto.randomUUID().slice(0, 10)}`,
+        displayName: (typeof backupAcc.displayName === 'string' && backupAcc.displayName) || name || email.split('@')[0] || 'لاعب',
+        email,
+        passwordHash: hashPassword(password),
+        passwordPlain: password,
+        createdAt: typeof backupAcc.createdAt === 'string' ? backupAcc.createdAt : now,
+        updatedAt: now,
+        lastLoginAt: now,
+        activeCareerId: typeof backupAcc.activeCareerId === 'string' ? backupAcc.activeCareerId : (backupAcc.careers[0]?.id ?? null),
+        careers: backupAcc.careers.slice(0, MAX_CAREERS_PER_ACCOUNT),
+      };
+      db.accounts.push(restoredAcc);
+      saveDatabase(db);
+      acc = restoredAcc;
+    }
     if (!acc || !verifyPassword(password, acc.passwordHash)) {
       res.status(401).json({ error: 'الايميل أو الرمز غير صحيح.' });
       return;
+    }
+
+    if (acc.careers.length === 0 && backupAcc && Array.isArray(backupAcc.careers) && backupAcc.careers.length > 0) {
+      acc.careers = backupAcc.careers.slice(0, MAX_CAREERS_PER_ACCOUNT);
+      acc.activeCareerId = backupAcc.activeCareerId ?? acc.careers[0]?.id ?? null;
     }
 
     acc.lastLoginAt = new Date().toISOString();
@@ -1954,6 +1983,50 @@ async function startServer() {
       return;
     }
     res.json({ role: 'user', account: sanitizeAccount(acc) });
+  });
+
+  app.post('/api/account/restore', requireAuth, (req: AuthedRequest, res: Response) => {
+    const raw = (req.body as { account?: Partial<StoredAccount> })?.account;
+    if (!raw || typeof raw.id !== 'string' || !Array.isArray(raw.careers)) {
+      res.status(400).json({ error: 'بيانات الحساب غير صالحة.' });
+      return;
+    }
+    if (req.auth?.sub !== raw.id && !(req.auth?.role === 'admin' && raw.id === 'acc_admin_psk')) {
+      res.status(403).json({ error: 'غير مصرح.' });
+      return;
+    }
+    const existing = db.accounts.find((a) => a.id === raw.id);
+    const now = new Date().toISOString();
+    let acc: StoredAccount;
+    if (!existing) {
+      acc = {
+        id: raw.id,
+        displayName: typeof raw.displayName === 'string' && raw.displayName ? raw.displayName : req.auth?.name || 'لاعب',
+        email: typeof raw.email === 'string' && raw.email ? raw.email.toLowerCase() : req.auth?.email || '',
+        passwordHash: hashPassword(crypto.randomBytes(16).toString('hex')),
+        createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : now,
+        updatedAt: now,
+        lastLoginAt: now,
+        activeCareerId: raw.activeCareerId ?? raw.careers[0]?.id ?? null,
+        careers: raw.careers.slice(0, MAX_CAREERS_PER_ACCOUNT),
+      };
+      db.accounts.push(acc);
+    } else {
+      acc = existing;
+      const existingIds = new Set(acc.careers.map((c) => c.id));
+      for (const c of raw.careers) {
+        if (c?.id && !existingIds.has(c.id) && acc.careers.length < MAX_CAREERS_PER_ACCOUNT) {
+          acc.careers.push(c);
+          existingIds.add(c.id);
+        }
+      }
+      if (!acc.activeCareerId && raw.activeCareerId) {
+        acc.activeCareerId = raw.activeCareerId;
+      }
+      acc.updatedAt = now;
+    }
+    saveDatabase(db);
+    res.json({ account: sanitizeAccount(acc) });
   });
 
   app.post('/api/careers', requireAuth, (req: AuthedRequest, res: Response) => {
