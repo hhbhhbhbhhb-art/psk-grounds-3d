@@ -937,6 +937,7 @@ export default function App() {
           <House3D
             career={career}
             visitorConfig={adoptedParentHouse}
+            onUpdateCareer={(updater) => setCareer((prev) => (prev ? updater(prev) : prev))}
             onExit={() => setScreen('hub')}
             onOpenPhone={() => openPhoneAt('lock')}
             onTrainSon={() => {
@@ -981,6 +982,7 @@ export default function App() {
           <Grounds3D
             career={career}
             token={token}
+            onUpdateCareer={(updater) => setCareer((prev) => (prev ? updater(prev) : prev))}
             onExit={() => setScreen('hub')}
             onOpenPhone={() => openPhoneAt('lock')}
             onOpenOwnHouse={() => setScreen('house3d')}
@@ -1100,7 +1102,9 @@ export default function App() {
         ) : (
           <CareerHubView
             token={token}
+            myAccountId={currentAccount.id}
             career={career}
+            onUpdateCareer={(updater) => setCareer((prev) => (prev ? updater(prev) : prev))}
             muted={muted}
             lastSavedAt={lastSavedAt}
             accountName={currentAccount.displayName}
@@ -1431,6 +1435,7 @@ export default function App() {
             career={career}
             token={token}
             myAccountId={currentAccount.id}
+            onUpdateCareer={(updater) => setCareer((prev) => (prev ? updater(prev) : prev))}
             locationLabel={
               screen === 'house3d'
                 ? 'في البيت 🏡'
