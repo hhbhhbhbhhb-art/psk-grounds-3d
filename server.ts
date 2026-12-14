@@ -43,16 +43,37 @@ const PORT = Number(process.env.PORT) || 3000;
 const MAX_CAREERS_PER_ACCOUNT = 5;
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
-function getSessionSecret(): string {
-  return process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length > 0
-    ? process.env.SESSION_SECRET.trim()
-    : EPHEMERAL_SECRET;
-}
-
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.resolve(DATA_DIR, 'store.json');
 if (!DB_FILE.startsWith(DATA_DIR + path.sep)) {
   throw new Error('Unsafe database path');
+}
+
+const SESSION_SECRET_FILE = path.resolve(DATA_DIR, 'session.secret');
+let cachedFallbackSecret: string | null = null;
+
+function getSessionSecret(): string {
+  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length > 0) {
+    return process.env.SESSION_SECRET.trim();
+  }
+  if (cachedFallbackSecret) return cachedFallbackSecret;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (fs.existsSync(SESSION_SECRET_FILE)) {
+      const saved = fs.readFileSync(SESSION_SECRET_FILE, 'utf8').trim();
+      if (saved.length >= 32) {
+        cachedFallbackSecret = saved;
+        return saved;
+      }
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(SESSION_SECRET_FILE, generated, 'utf8');
+    cachedFallbackSecret = generated;
+    return generated;
+  } catch {
+    cachedFallbackSecret = EPHEMERAL_SECRET;
+    return EPHEMERAL_SECRET;
+  }
 }
 
 interface StoredAccount {
@@ -247,7 +268,7 @@ interface TokenPayload {
 function signToken(payload: Omit<TokenPayload, 'exp'>): string {
   const full: TokenPayload = {
     ...payload,
-    exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    exp: Date.now() + 365 * 24 * 60 * 60 * 1000,
   };
   const body = Buffer.from(JSON.stringify(full)).toString('base64url');
   const sig = crypto
