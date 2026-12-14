@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { DoorOpen, ShoppingBag, Smartphone, Sparkles } from 'lucide-react';
+import { DoorOpen, ShoppingBag, Smartphone, Sparkles, Users } from 'lucide-react';
 import { getClubById } from '../../engine/careerLogic';
 import { readGamepadSnapshot } from '../../engine/deviceControl';
-import { animatePlayerRig, createPlayerModel } from '../../three/models';
+import { getInvitableGuests, InvitableGuest } from '../../engine/socialInvites';
+import { animatePlayerRig, createPlayerModel, PlayerRig } from '../../three/models';
 import { createStudioRenderer } from '../../three/rendererSetup';
 import { createSidewalkTexture } from '../../three/textures';
 import { CareerState } from '../../types/career';
@@ -89,8 +90,15 @@ export default function Shop3D({
 }: Shop3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const moveRef = useRef({ x: 0, z: 0 });
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
+  const nearExitRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
   const [nearExit, setNearExit] = useState(false);
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [invitedGuests, setInvitedGuests] = useState<InvitableGuest[]>([]);
+  const invitedGuestsRef = useRef<InvitableGuest[]>([]);
+  invitedGuestsRef.current = invitedGuests;
 
   const meta = SHOP_META[shopKind];
   const club = getClubById(career.contract.clubId);
@@ -284,7 +292,7 @@ export default function Shop3D({
     const onKeyDown = (e: KeyboardEvent) => {
       keys[e.code] = true;
       if (e.code === 'KeyE' && playerRig.root.position.z > shopD / 2 - 2.2 && Math.abs(playerRig.root.position.x) < 2.2) {
-        onExit();
+        onExitRef.current();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -306,11 +314,48 @@ export default function Shop3D({
     let raf = 0;
     let vx = 0;
     let vz = 0;
+    const spawnedGuestRigs = new Map<string, PlayerRig>();
+
+    const syncGuests = () => {
+      const spots: [number, number][] = [
+        [-2.8, -0.8],
+        [2.8, -0.8],
+        [-2.8, 1.4],
+        [2.8, 1.4],
+        [0, -1.6],
+        [-1.6, 0.2],
+        [1.6, 0.2],
+      ];
+      invitedGuestsRef.current.forEach((g, idx) => {
+        if (spawnedGuestRigs.has(g.id)) return;
+        const rig = createPlayerModel({
+          appearance: {
+            skinTone: g.skinTone,
+            hairStyle: 'short',
+            hairColor: g.hairColor,
+            facialHair: g.category === 'coach' ? 'beard' : 'none',
+            bootColor: '#0f172a',
+          },
+          primaryColor: g.primaryColor,
+          secondaryColor: g.secondaryColor,
+          jerseyNumber: g.jerseyNumber,
+          heightCm: 178,
+          maxAniso,
+          highlightRingColor: g.category === 'coach' ? '#facc15' : '#38bdf8',
+        });
+        const [gx, gz] = spots[idx % spots.length];
+        rig.root.position.set(gx, 0, gz);
+        rig.root.rotation.y = Math.atan2(-gx, 2 - gz);
+        scene.add(rig.root);
+        spawnedGuestRigs.set(g.id, rig);
+      });
+    };
 
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
+      syncGuests();
 
       const gp = readGamepadSnapshot();
       let mx = moveRef.current.x + gp.moveX;
@@ -323,8 +368,14 @@ export default function Shop3D({
       const spdTarget = 5.8;
       if (Math.abs(mx) > 0.08 || Math.abs(mz) > 0.08) {
         const len = Math.hypot(mx, mz) || 1;
-        vx = THREE.MathUtils.damp(vx, (mx / len) * spdTarget, 12, dt);
-        vz = THREE.MathUtils.damp(vz, (mz / len) * spdTarget, 12, dt);
+        const nx = mx / len;
+        const nz = mz / len;
+        const cosY = Math.cos(camYaw);
+        const sinY = Math.sin(camYaw);
+        const worldX = nx * cosY + nz * sinY;
+        const worldZ = -nx * sinY + nz * cosY;
+        vx = THREE.MathUtils.damp(vx, worldX * spdTarget, 12, dt);
+        vz = THREE.MathUtils.damp(vz, worldZ * spdTarget, 12, dt);
       } else {
         vx = THREE.MathUtils.damp(vx, 0, 14, dt);
         vz = THREE.MathUtils.damp(vz, 0, 14, dt);
@@ -350,14 +401,21 @@ export default function Shop3D({
       }
 
       animatePlayerRig(playerRig, speed, elapsed, 0);
+      spawnedGuestRigs.forEach((rig, idxKey) => {
+        const seed = idxKey.length;
+        animatePlayerRig(rig, 0.2, elapsed + seed, 0);
+      });
       displayOrbs.forEach((orb, idx) => {
         orb.rotation.y = elapsed * 1.1 + idx;
         orb.position.y = 1.45 + Math.sin(elapsed * 2 + idx) * 0.08;
       });
 
-      setNearExit(
-        playerRig.root.position.z > shopD / 2 - 2.2 && Math.abs(playerRig.root.position.x) < 2.2
-      );
+      const isNowNearExit =
+        playerRig.root.position.z > shopD / 2 - 2.2 && Math.abs(playerRig.root.position.x) < 2.2;
+      if (isNowNearExit !== nearExitRef.current) {
+        nearExitRef.current = isNowNearExit;
+        setNearExit(isNowNearExit);
+      }
 
       const hDist = Math.cos(camPitch) * camDist;
       const vDist = Math.sin(camPitch) * camDist;
@@ -392,7 +450,7 @@ export default function Shop3D({
       window.removeEventListener('resize', onResize);
       renderer.dispose();
     };
-  }, [shopKind, career.profile.appearance, career.profile.heightCm, career.contract.jerseyNumber, club, meta, onExit]);
+  }, [shopKind, career.contract.clubId, career.profile.heightCm, career.contract.jerseyNumber]);
 
   const currentPhoneModel = career.phoneState?.phoneModel ?? 'standard';
 
@@ -409,6 +467,15 @@ export default function Shop3D({
           </span>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
+          {shopKind === 'restaurant' && (
+            <button
+              type="button"
+              onClick={() => setInviteModalOpen(true)}
+              className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5"
+            >
+              <Users className="w-4 h-4" /> دعوة للمطعم ({invitedGuests.length})
+            </button>
+          )}
           {onOpenPhone && (
             <button
               type="button"
@@ -579,6 +646,56 @@ export default function Shop3D({
           </div>
         )}
       </div>
+
+      {/* Invite Friends / Teammates / Coach Modal inside Restaurant */}
+      {inviteModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#0b1320] border-2 border-amber-500/60 rounded-2xl p-4 space-y-3 shadow-2xl max-h-[80vh] flex flex-col">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-amber-300">🍽️ دعوة إلى مطعم النخبة</h3>
+              <button
+                type="button"
+                onClick={() => setInviteModalOpen(false)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold"
+              >
+                إغلاق
+              </button>
+            </div>
+            <div className="space-y-2 overflow-y-auto flex-1">
+              {getInvitableGuests(career).map((g) => {
+                const already = invitedGuests.some((x) => x.id === g.id);
+                return (
+                  <div
+                    key={g.id}
+                    className="p-2.5 rounded-xl bg-[#080d14] border border-slate-800 flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <div className="text-xs font-extrabold text-white">{g.name}</div>
+                      <div className="text-[10px] text-slate-400">{g.roleLabel}</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={already}
+                      onClick={() => {
+                        setInvitedGuests((prev) => (prev.some((x) => x.id === g.id) ? prev : [...prev, g]));
+                        soundFX.playChime();
+                        showToast(`🍽️ وصل ${g.name} إلى المطعم معك!`);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${
+                        already
+                          ? 'bg-emerald-700/40 text-emerald-300'
+                          : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                      }`}
+                    >
+                      {already ? 'موجود ✓' : 'دعوة'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
