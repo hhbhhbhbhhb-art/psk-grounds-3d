@@ -3529,6 +3529,10 @@ async function startServer() {
       res.status(404).json({ error: 'القروب غير موجود.' });
       return;
     }
+    if (group.creatorAccountId !== acc.id) {
+      res.status(403).json({ error: 'فقط منشئ القروب يمكنه إضافة أعضاء جدد.' });
+      return;
+    }
     const phone = typeof (req.body as { phoneNumber?: unknown })?.phoneNumber === 'string'
       ? String((req.body as { phoneNumber: string }).phoneNumber).trim()
       : '';
@@ -3570,6 +3574,10 @@ async function startServer() {
       res.status(404).json({ error: 'القروب غير موجود.' });
       return;
     }
+    if (group.creatorAccountId !== acc.id) {
+      res.status(403).json({ error: 'فقط منشئ القروب يمكنه إضافة أعضاء جدد.' });
+      return;
+    }
     const text = typeof (req.body as { text?: unknown })?.text === 'string'
       ? String((req.body as { text: string }).text).trim().slice(0, 500)
       : '';
@@ -3597,6 +3605,176 @@ async function startServer() {
       }
     }
     res.status(201).json({ message: msgObj, group });
+  });
+
+  // --- PHONE DIRECTORY (ALL PLAYERS NAMES & NUMBERS) ---
+  app.get('/api/phone/directory', requireAuth, (req: AuthedRequest, res: Response) => {
+    ensureAllCareerPhoneNumbers();
+    const meId = req.auth?.sub;
+    const players: Array<{
+      accountId: string;
+      careerId: string;
+      name: string;
+      phoneNumber: string;
+      clubName: string;
+      ovr: number;
+    }> = [];
+    for (const a of db.accounts) {
+      if (a.id === meId) continue;
+      for (const c of a.careers) {
+        if (!c.phoneNumber) continue;
+        players.push({
+          accountId: a.id,
+          careerId: c.id,
+          name: c.profile.fullName,
+          phoneNumber: c.phoneNumber,
+          clubName: getServerClub(c.contract.clubId).shortName,
+          ovr: c.ovr,
+        });
+      }
+    }
+    res.json({ players });
+  });
+
+  // --- REAL GOOGLE WEB SEARCH & REAL AI CHAT ---
+  app.get('/api/search/google', async (req: Request, res: Response) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!q) {
+      res.json({ results: [], instantAnswer: '' });
+      return;
+    }
+    const results: Array<{ title: string; snippet: string; url: string; displayUrl: string }> = [];
+    let instantAnswer = '';
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+      const ddgRes = await fetch(
+        `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`,
+        { signal: ctrl.signal }
+      );
+      clearTimeout(timer);
+      if (ddgRes.ok) {
+        const d = (await ddgRes.json()) as {
+          AbstractText?: string;
+          AbstractURL?: string;
+          Heading?: string;
+          RelatedTopics?: Array<{ Text?: string; FirstURL?: string }>;
+        };
+        if (d.AbstractText) {
+          instantAnswer = d.AbstractText;
+          results.push({
+            title: d.Heading || q,
+            snippet: d.AbstractText,
+            url: d.AbstractURL || `https://www.google.com/search?q=${encodeURIComponent(q)}`,
+            displayUrl: d.AbstractURL || 'duckduckgo.com',
+          });
+        }
+        (d.RelatedTopics ?? []).slice(0, 5).forEach((t) => {
+          if (t.Text && t.FirstURL) {
+            results.push({
+              title: t.Text.split(' - ')[0]?.slice(0, 70) || q,
+              snippet: t.Text,
+              url: t.FirstURL,
+              displayUrl: t.FirstURL.replace(/^https?:\/\//, '').split('/')[0] || 'web',
+            });
+          }
+        });
+      }
+    } catch {
+      // fallback to Wikipedia
+    }
+
+    if (results.length < 4) {
+      try {
+        const lang = /[\u0600-\u06FF]/.test(q) ? 'ar' : 'en';
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5000);
+        const wikiRes = await fetch(
+          `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&utf8=&format=json&srlimit=6`,
+          { signal: ctrl.signal }
+        );
+        clearTimeout(timer);
+        if (wikiRes.ok) {
+          const w = (await wikiRes.json()) as {
+            query?: { search?: Array<{ title: string; snippet: string; pageid: number }> };
+          };
+          (w.query?.search ?? []).forEach((item) => {
+            const cleanSnippet = item.snippet.replace(/<[^>]+>/g, '');
+            const url = `https://${lang}.wikipedia.org/?curid=${item.pageid}`;
+            if (!instantAnswer && cleanSnippet) instantAnswer = cleanSnippet;
+            results.push({
+              title: item.title,
+              snippet: cleanSnippet,
+              url,
+              displayUrl: `${lang}.wikipedia.org`,
+            });
+          });
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    res.json({ results: results.slice(0, 8), instantAnswer });
+  });
+
+  app.post('/api/ai/chat', requireAuth, async (req: AuthedRequest, res: Response) => {
+    const body = req.body as { prompt?: unknown; careerSummary?: unknown };
+    const prompt = typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 1200) : '';
+    const careerSummary = typeof body?.careerSummary === 'string' ? body.careerSummary.slice(0, 500) : '';
+    if (!prompt) {
+      res.status(400).json({ error: 'اكتب سؤالك أولاً.' });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (apiKey) {
+      try {
+        const { GoogleGenAI } = await import('@google/genai');
+        const ai = new GoogleGenAI({ apiKey });
+        const resp = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: `أنت مساعد ذكي حقيقي باللغة العربية داخل لعبة كرة القدم PSK Grounds 3D.\nمعلومات اللاعب الحالية: ${careerSummary}\nسؤال المستخدم: ${prompt}\nأجب بدقة ووضوح واختصار مفيد باللغة العربية.`,
+        });
+        const text = resp.text?.trim();
+        if (text) {
+          res.json({ reply: text, source: 'gemini' });
+          return;
+        }
+      } catch {
+        // fallback to live knowledge search
+      }
+    }
+
+    // Live Knowledge Fallback (Wikipedia + DuckDuckGo) for any real-world question
+    try {
+      const lang = /[\u0600-\u06FF]/.test(prompt) ? 'ar' : 'en';
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+      const wikiRes = await fetch(
+        `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(prompt)}&utf8=&format=json&srlimit=2`,
+        { signal: ctrl.signal }
+      );
+      clearTimeout(timer);
+      if (wikiRes.ok) {
+        const w = (await wikiRes.json()) as {
+          query?: { search?: Array<{ title: string; snippet: string }> };
+        };
+        const top = w.query?.search?.[0];
+        if (top) {
+          const clean = top.snippet.replace(/<[^>]+>/g, '');
+          res.json({
+            reply: `📌 **${top.title}**:\n${clean}\n\n${careerSummary ? `💡 (بالنسبة لمسيرتك: ${careerSummary})` : ''}`,
+            source: 'knowledge',
+          });
+          return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    res.json({ reply: '', source: 'local' });
   });
 
   // House Social Likes & Star Ratings (persisted in store.json)
