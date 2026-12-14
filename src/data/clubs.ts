@@ -1011,6 +1011,10 @@ export const ELECTRONICS_AND_FURNITURE_CATALOG: Array<{
   { id: 'sofa_lux', name: 'كنب صالة فاخر', category: 'furniture', price: 2200, desc: 'أثاث مريح قابل للتحريك بالبيت', color: '#f59e0b' },
   { id: 'gaming_desk', name: 'مكتب ألعاب مضيء RGB', category: 'furniture', price: 1100, desc: 'طاولة احترافية للـ PC والسوني', color: '#a855f7' },
   { id: 'chandelier', name: 'ثريا ملكية فخمة', category: 'furniture', price: 3200, desc: 'تزيد فخامة القصر', color: '#fde047' },
+  { id: 'dining_lux', name: 'طاولة طعام رخامية', category: 'furniture', price: 2800, desc: 'طاولة طعام عائلية أنيقة', color: '#cbd5e1' },
+  { id: 'rug_persian', name: 'سجادة صالة فاخرة', category: 'furniture', price: 900, desc: 'تزين أرضية المنزل', color: '#be123c' },
+  { id: 'bookshelf_lux', name: 'مكتبة وخزانة خشبية', category: 'furniture', price: 1450, desc: 'مكتبة ديكور عالية الجودة', color: '#92400e' },
+  { id: 'lamp_floor', name: 'أباجورة إضاءة حديثة', category: 'furniture', price: 480, desc: 'إضاءة دافئة للغرف', color: '#fef08a' },
 ];
 
 export const BED_UPGRADES: Array<{
@@ -1046,10 +1050,18 @@ export const CLOTHING_CATALOG: Array<{
   price: number;
   color: string;
 }> = [
-  { id: 'cl_suit', name: 'بدلة رسمية فاخرة', target: 'player', price: 1800, color: '#1e293b' },
-  { id: 'cl_track', name: 'طقم رياضي احترافي', target: 'player', price: 650, color: '#10b981' },
-  { id: 'cl_spouse_dress', name: 'طقم أنيق للزوجة', target: 'spouse', price: 2200, color: '#ec4899' },
+  { id: 'cl_thobe', name: 'ثوب أبيض ملكي أنيق', target: 'player', price: 1200, color: '#f8fafc' },
+  { id: 'cl_bisht', name: 'بشت ذهبي فاخر للمناسبات', target: 'player', price: 3400, color: '#d97706' },
+  { id: 'cl_suit', name: 'بدلة رسمية كحلية فاخرة', target: 'player', price: 1800, color: '#1e293b' },
+  { id: 'cl_tuxedo', name: 'بدلة توكسيدو سوداء VIP', target: 'player', price: 2900, color: '#09090b' },
+  { id: 'cl_track', name: 'طقم رياضي أخضر احترافي', target: 'player', price: 650, color: '#10b981' },
+  { id: 'cl_hoodie', name: 'هودي شبابي أزرق كاجوال', target: 'player', price: 520, color: '#0284c7' },
+  { id: 'cl_leather', name: 'جاكيت جلد عنابي عصري', target: 'player', price: 1450, color: '#9f1239' },
+  { id: 'cl_polo', name: 'قميص بولو بيج كلاسيك', target: 'player', price: 480, color: '#d6d3d1' },
+  { id: 'cl_spouse_dress', name: 'فستان سهرة أنيق للزوجة', target: 'spouse', price: 2200, color: '#ec4899' },
+  { id: 'cl_spouse_abaya', name: 'عباية مطرزة فاخرة للزوجة', target: 'spouse', price: 1650, color: '#312e81' },
   { id: 'cl_kids_kit', name: 'أطقم رياضية للأبناء', target: 'kids', price: 480, color: '#38bdf8' },
+  { id: 'cl_kids_eid', name: 'ملابس عيد فخمة للأبناء', target: 'kids', price: 850, color: '#f59e0b' },
 ];
 
 export const WEDDING_HALL_TIERS: Array<{
