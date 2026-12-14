@@ -887,15 +887,23 @@ export function getTotalWeeklyIncomeBreakdown(state: CareerState) {
   const properties = state.properties
     .filter((p) => p.owned)
     .reduce((sum, p) => sum + p.weeklyIncome, 0);
-  const ownedClub = state.clubOwnership?.weeklyRevenue ?? 0;
+  const ownedClub =
+    state.ownedClubs && state.ownedClubs.length > 0
+      ? state.ownedClubs.reduce((sum, c) => sum + c.weeklyRevenue, 0)
+      : state.clubOwnership?.weeklyRevenue ?? 0;
+  const investments = (state.companyInvestments ?? []).reduce(
+    (sum, inv) => sum + Math.round(inv.investedAmount * inv.weeklyReturnRate),
+    0
+  );
   const salary = state.phase === 'active' ? state.contract.weeklySalary : 0;
   return {
     salary,
     sponsors,
     properties,
     ownedClub,
-    passiveTotal: sponsors + properties + ownedClub,
-    total: salary + sponsors + properties + ownedClub,
+    investments,
+    passiveTotal: sponsors + properties + ownedClub + investments,
+    total: salary + sponsors + properties + ownedClub + investments,
   };
 }
 
@@ -1456,7 +1464,12 @@ export function completeMatchAndAdvanceWeek(
 
   const passive = getWeeklyPassiveIncome(state);
   const goalBonusEarned = summary.playerGoals * state.contract.goalBonus;
-  const weekIncome = state.contract.weeklySalary + goalBonusEarned + passive;
+  const performancePenalty =
+    summary.matchRating < 6.0 || state.missedMatchLate
+      ? Math.round(state.contract.weeklySalary * 0.2)
+      : 0;
+  const weekIncome =
+    Math.max(0, state.contract.weeklySalary - performancePenalty) + goalBonusEarned + passive;
 
   const fameGain =
     (summary.matchRating >= 7.5 ? 2 : summary.matchRating >= 6.8 ? 1 : 0) +
@@ -2250,7 +2263,10 @@ export function skipMatchWeek(stateRaw: CareerState): CareerState {
   const state = normalizeCareerState(stateRaw);
   const club = getClubById(state.contract.clubId);
   const passive = getWeeklyPassiveIncome(state);
-  const weekIncome = (state.phase === 'active' ? state.contract.weeklySalary : 0) + passive;
+  const skipPenalty =
+    state.phase === 'active' ? Math.round(state.contract.weeklySalary * 0.25) : 0;
+  const weekIncome =
+    (state.phase === 'active' ? Math.max(0, state.contract.weeklySalary - skipPenalty) : 0) + passive;
 
   const nextWeekRaw = state.week + 1;
   const rolledOver = nextWeekRaw > 14;
@@ -2726,12 +2742,23 @@ export function buyFootballClub(stateRaw: CareerState, clubId: string): CareerSt
           benchIds: squad.filter((s) => !s.starter).map((s) => s.id),
         };
 
+  const existingOwned = state.ownedClubs && state.ownedClubs.length > 0
+    ? state.ownedClubs
+    : state.clubOwnership
+      ? [state.clubOwnership]
+      : [];
+  const nextOwnedClubs = [
+    ...existingOwned.filter((c) => c.clubId !== club.id),
+    ownership,
+  ];
+
   return {
     ...state,
     bankBalance: state.bankBalance - price,
     fame: Math.min(100, state.fame + 14),
     followers: state.followers + 180000,
     clubOwnership: ownership,
+    ownedClubs: nextOwnedClubs,
     managerState: nextManagerState,
     news: [
       {
@@ -2890,6 +2917,340 @@ export function collectSecretReward(
     ovr: state.ovr + levelUp,
     ovrProgress: levelUp ? nextProg - 100 : nextProg,
     collectedSecrets: [...existing, secretId],
+  };
+}
+
+export function createCustomClub(
+  stateRaw: CareerState,
+  clubName: string,
+  stadiumName: string,
+  primaryColor: string
+): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  const cost = 4500000;
+  if (state.bankBalance < cost) return state;
+  const cleanName = clubName.trim() || `نادي ${state.profile.fullName}`;
+  const customId = `custom_club_${Date.now()}`;
+  const squad = generateClubSquad(getClubById(state.contract.clubId)).map((p, idx) => ({
+    ...p,
+    id: `${customId}_sq_${idx}`,
+  }));
+  const ownership: ClubOwnershipState = {
+    clubId: customId,
+    clubName: cleanName,
+    purchasePrice: cost,
+    clubBudget: 2000000,
+    ticketPrice: 75,
+    weeklyRevenue: 45000,
+    wins: 0,
+    draws: 0,
+    losses: 0,
+    trophiesWon: 0,
+    squad,
+  };
+  const existingOwned = state.ownedClubs && state.ownedClubs.length > 0
+    ? state.ownedClubs
+    : state.clubOwnership
+      ? [state.clubOwnership]
+      : [];
+  return {
+    ...state,
+    bankBalance: state.bankBalance - cost,
+    fame: Math.min(100, state.fame + 18),
+    followers: state.followers + 250000,
+    clubOwnership: ownership,
+    ownedClubs: [...existingOwned, ownership],
+    news: [
+      {
+        id: `custom_club_${Date.now()}`,
+        outlet: 'صحيفة الرياضة العالمية',
+        headline: `تأسيس نادي جديد: ${state.profile.fullName} يفتتح نادي «${cleanName}» وملعب «${stadiumName || 'ملعب الأبطال'}»!`,
+        summary: `بتكلفة $${cost.toLocaleString()} تم بناء الملعب والتعاقد مع التشكيلة الكاملة.`,
+        season: state.season,
+        week: state.week,
+        category: 'انتقالات' as const,
+      },
+      ...state.news,
+    ].slice(0, 30),
+  };
+}
+
+export function retireInternationally(stateRaw: CareerState): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  if (state.internationalRetired) return state;
+  return {
+    ...state,
+    internationalRetired: true,
+    nationalTeamCalledUp: false,
+    news: [
+      {
+        id: `intl_ret_${Date.now()}`,
+        outlet: 'أخبار المنتخبات',
+        headline: `${state.profile.fullName} يعلن اعتزاله اللعب الدولي بعد ${state.nationalCaps} مباراة دولية`,
+        summary: `قرر ${state.profile.fullName} الاكتفاء بمسيرته مع الأندية والتفرغ للبطولات المحلية والقارية.`,
+        season: state.season,
+        week: state.week,
+        category: 'المنتخب' as const,
+      },
+      ...state.news,
+    ].slice(0, 30),
+  };
+}
+
+export function investInCompany(
+  stateRaw: CareerState,
+  company: { id: string; name: string; sector: string; weeklyReturnRate: number },
+  amount: number
+): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  if (amount <= 0 || state.bankBalance < amount) return state;
+  const existing = state.companyInvestments ?? [];
+  const idx = existing.findIndex((c) => c.id === company.id);
+  const nextList =
+    idx >= 0
+      ? existing.map((c, i) =>
+          i === idx ? { ...c, investedAmount: c.investedAmount + amount } : c
+        )
+      : [
+          ...existing,
+          {
+            id: company.id,
+            name: company.name,
+            sector: company.sector,
+            investedAmount: amount,
+            weeklyReturnRate: company.weeklyReturnRate,
+            totalEarned: 0,
+          },
+        ];
+  return {
+    ...state,
+    bankBalance: state.bankBalance - amount,
+    companyInvestments: nextList,
+  };
+}
+
+export function toggleSubscription(
+  stateRaw: CareerState,
+  subKey: 'beinSports' | 'netflix' | 'youtubePremium',
+  cost: number
+): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  const cur = state.subscriptions ?? {};
+  const enabling = !cur[subKey];
+  if (enabling && state.bankBalance < cost) return state;
+  return {
+    ...state,
+    bankBalance: enabling ? state.bankBalance - cost : state.bankBalance,
+    subscriptions: {
+      ...cur,
+      [subKey]: enabling,
+    },
+  };
+}
+
+export function payBill(stateRaw: CareerState, billId: string): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  const bills = state.pendingBills ?? [];
+  const target = bills.find((b) => b.id === billId && !b.paid);
+  if (!target || state.bankBalance < target.amount) return state;
+  return {
+    ...state,
+    bankBalance: state.bankBalance - target.amount,
+    pendingBills: bills.map((b) => (b.id === billId ? { ...b, paid: true } : b)),
+  };
+}
+
+export function marryWithWedding(
+  stateRaw: CareerState,
+  spouseName: string,
+  hallLabel: string,
+  totalCost: number,
+  dowryPaid: number
+): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  const currentSpouses = state.family.spouses ?? (
+    state.family.spouseName
+      ? [{ id: 'sp_1', name: state.family.spouseName, dowryPaid: 15000, marriedAt: '' }]
+      : []
+  );
+  if (currentSpouses.length >= 4 || state.bankBalance < totalCost) return state;
+  const cleanName = spouseName.trim() || 'أميرة';
+  const nextSpouses = [
+    ...currentSpouses,
+    {
+      id: `sp_${Date.now()}`,
+      name: cleanName,
+      dowryPaid,
+      marriedAt: new Date().toISOString(),
+    },
+  ];
+  return {
+    ...state,
+    bankBalance: state.bankBalance - totalCost,
+    fame: Math.min(100, state.fame + 6),
+    family: {
+      ...state.family,
+      maritalStatus: 'married',
+      spouseName: nextSpouses.map((s) => s.name).join(' و '),
+      spouses: nextSpouses,
+      marriageAge: state.family.marriageAge ?? state.profile.age,
+      happiness: Math.min(100, state.family.happiness + 18),
+    },
+    pendingWedding: {
+      spouseName: cleanName,
+      hallLabel,
+      totalCost,
+    },
+  };
+}
+
+export function registerChildInAcademy(
+  stateRaw: CareerState,
+  childId: string,
+  tier: 'neighborhood' | 'club_academy' | 'pro_youth',
+  academyClub: string,
+  cost: number
+): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  if (state.bankBalance < cost) return state;
+  const ratingGain = tier === 'pro_youth' ? 6 : tier === 'club_academy' ? 4 : 2;
+  return {
+    ...state,
+    bankBalance: state.bankBalance - cost,
+    family: {
+      ...state.family,
+      happiness: Math.min(100, state.family.happiness + 5),
+      children: state.family.children.map((ch) =>
+        ch.id === childId
+          ? {
+              ...ch,
+              academyTier: tier,
+              academyClub,
+              youthRating: Math.min(94, ch.youthRating + ratingGain),
+            }
+          : ch
+      ),
+    },
+  };
+}
+
+export function performPrayer(
+  stateRaw: CareerState,
+  prayer: 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'
+): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  const cur = state.prayersToday ?? {};
+  if (cur[prayer]) return state;
+  const isRamadan = state.week === 5 || state.week === 6;
+  return {
+    ...state,
+    prayersToday: { ...cur, [prayer]: true },
+    fastingRamadan: isRamadan ? true : state.fastingRamadan,
+    dressingRoomMorale: Math.min(100, state.dressingRoomMorale + 3),
+    readiness: Math.min(100, state.readiness + 3),
+  };
+}
+
+export function buyElectronicOrFurniture(
+  stateRaw: CareerState,
+  itemId: string,
+  name: string,
+  price: number,
+  isFurniture: boolean
+): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  if (state.bankBalance < price) return state;
+  const owned = state.electronicsOwned ?? [];
+  const nextFurniture = isFurniture
+    ? [
+        ...(state.houseFurniture ?? []),
+        {
+          id: `furn_${Date.now()}`,
+          kind: itemId,
+          name,
+          x: -2 + ((state.houseFurniture?.length ?? 0) % 4) * 1.4,
+          z: 1.5,
+          rotY: 0,
+        },
+      ]
+    : state.houseFurniture;
+  return {
+    ...state,
+    bankBalance: state.bankBalance - price,
+    electronicsOwned: owned.includes(itemId) ? owned : [...owned, itemId],
+    houseFurniture: nextFurniture,
+  };
+}
+
+export function buyBedUpgrade(
+  stateRaw: CareerState,
+  level: 1 | 2 | 3 | 4,
+  price: number
+): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  if (state.bankBalance < price || (state.bedLevel ?? 1) >= level) return state;
+  return {
+    ...state,
+    bankBalance: state.bankBalance - price,
+    bedLevel: level,
+    fitness: 100,
+  };
+}
+
+export function buyClothingItem(
+  stateRaw: CareerState,
+  item: { name: string; target: 'player' | 'spouse' | 'kids'; color: string; price: number }
+): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  if (state.bankBalance < item.price) return state;
+  return {
+    ...state,
+    bankBalance: state.bankBalance - item.price,
+    fame: Math.min(100, state.fame + 2),
+    family: {
+      ...state.family,
+      happiness: Math.min(100, state.family.happiness + 4),
+    },
+    wardrobe: [
+      ...(state.wardrobe ?? []),
+      { id: `cl_${Date.now()}`, name: item.name, target: item.target, color: item.color },
+    ],
+  };
+}
+
+export function togglePropertyRent(stateRaw: CareerState, propId: string): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  return {
+    ...state,
+    properties: state.properties.map((p) => {
+      if (p.id !== propId || !p.owned) return p;
+      const nextRented = !p.rentedOut;
+      const rentAmt = p.monthlyRent ?? Math.max(4000, Math.round(p.price * 0.035));
+      return {
+        ...p,
+        rentedOut: nextRented,
+        monthlyRent: rentAmt,
+        weeklyIncome: nextRented ? rentAmt : 0,
+      };
+    }),
+  };
+}
+
+export function sleepWithQuality(stateRaw: CareerState, isLate: boolean): CareerState {
+  const state = normalizeCareerState(stateRaw);
+  const bed = state.bedLevel ?? 1;
+  const hasAlarm = (state.phoneState?.alarms ?? []).some((a) => a.enabled);
+  const lateRisk = isLate && !hasAlarm && bed < 3 ? 0.35 : isLate && !hasAlarm ? 0.12 : 0;
+  const missedMatchLate = Math.random() < lateRisk;
+  const energyGain = bed === 4 ? 50 : bed === 3 ? 36 : bed === 2 ? 26 : 18;
+  return {
+    ...state,
+    fitness: Math.min(100, state.fitness + energyGain),
+    readiness: Math.min(100, state.readiness + (missedMatchLate ? -10 : 8)),
+    dressingRoomMorale: Math.min(100, state.dressingRoomMorale + 5),
+    missedMatchLate,
+    restDaysCount: (state.restDaysCount ?? 0) + 1,
+    prayersToday: {},
   };
 }
 

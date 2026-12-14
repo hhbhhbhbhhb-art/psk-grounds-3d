@@ -579,6 +579,28 @@ export async function askRealAiApi(
   );
 }
 
+export type GlobalClubOwnershipMap = Record<
+  string,
+  { ownerAccountId: string; ownerName: string; clubName: string }
+>;
+
+export async function fetchGlobalClubOwnershipApi(token: string): Promise<GlobalClubOwnershipMap> {
+  const res = await apiJson<{ registry: GlobalClubOwnershipMap }>('/api/clubs/ownership', {}, token);
+  return res.registry ?? {};
+}
+
+export async function claimGlobalClubOwnershipApi(
+  token: string,
+  payload: { clubId: string; clubName: string; ownerName: string }
+): Promise<GlobalClubOwnershipMap> {
+  const res = await apiJson<{ registry: GlobalClubOwnershipMap }>(
+    '/api/clubs/claim',
+    { method: 'POST', body: JSON.stringify(payload) },
+    token
+  );
+  return res.registry ?? {};
+}
+
 export async function fetchAdminSuggestionsApi(token: string): Promise<GameSuggestion[]> {
   const res = await apiJson<{ suggestions: GameSuggestion[] }>(
     '/api/admin/suggestions',
