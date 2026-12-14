@@ -3,10 +3,14 @@ import type {
   CareerState,
   DirectChatMessage,
   GameSuggestion,
+  InGameInstagramPost,
+  InGameYouTubeChannel,
+  InGameYouTubeVideo,
   PhoneContact,
   SuggestionCategory,
   SuggestionStatus,
   UserAccount,
+  WhatsAppGroup,
 } from '../types/career';
 
 export const MAX_CAREERS_PER_ACCOUNT = 5;
@@ -448,6 +452,98 @@ export async function fetchMySuggestionsApi(token: string): Promise<GameSuggesti
     token
   );
   return res.suggestions ?? [];
+}
+
+export async function fetchInGameSocialFeedApi(token: string): Promise<{
+  channels: InGameYouTubeChannel[];
+  videos: InGameYouTubeVideo[];
+  instagramPosts: InGameInstagramPost[];
+}> {
+  return apiJson('/api/social/feed', {}, token);
+}
+
+export async function saveYouTubeChannelApi(
+  token: string,
+  payload: { name: string; handle?: string; description?: string }
+): Promise<InGameYouTubeChannel> {
+  const res = await apiJson<{ channel: InGameYouTubeChannel }>(
+    '/api/social/youtube/channel',
+    { method: 'POST', body: JSON.stringify(payload) },
+    token
+  );
+  return res.channel;
+}
+
+export async function uploadInGameYouTubeVideoApi(
+  token: string,
+  payload: {
+    title: string;
+    description?: string;
+    thumbnailUrl?: string;
+    videoUrl?: string;
+    duration?: string;
+  }
+): Promise<{ video: InGameYouTubeVideo; channel: InGameYouTubeChannel }> {
+  return apiJson(
+    '/api/social/youtube/upload',
+    { method: 'POST', body: JSON.stringify(payload) },
+    token
+  );
+}
+
+export async function uploadInGameInstagramPostApi(
+  token: string,
+  payload: { caption: string; mediaType: 'image' | 'video'; mediaUrl: string }
+): Promise<InGameInstagramPost> {
+  const res = await apiJson<{ post: InGameInstagramPost }>(
+    '/api/social/instagram/upload',
+    { method: 'POST', body: JSON.stringify(payload) },
+    token
+  );
+  return res.post;
+}
+
+export async function fetchWhatsAppGroupsApi(token: string): Promise<WhatsAppGroup[]> {
+  const res = await apiJson<{ groups: WhatsAppGroup[] }>('/api/whatsapp/groups', {}, token);
+  return res.groups ?? [];
+}
+
+export async function createWhatsAppGroupApi(
+  token: string,
+  payload: { name: string; memberPhoneNumbers: string[] }
+): Promise<WhatsAppGroup> {
+  const res = await apiJson<{ group: WhatsAppGroup }>(
+    '/api/whatsapp/groups',
+    { method: 'POST', body: JSON.stringify(payload) },
+    token
+  );
+  return res.group;
+}
+
+export async function addWhatsAppGroupMemberApi(
+  token: string,
+  groupId: string,
+  phoneNumber: string
+): Promise<WhatsAppGroup> {
+  const res = await apiJson<{ group: WhatsAppGroup }>(
+    `/api/whatsapp/groups/${encodeURIComponent(groupId)}/members`,
+    { method: 'POST', body: JSON.stringify({ phoneNumber }) },
+    token
+  );
+  return res.group;
+}
+
+export async function sendWhatsAppGroupMessageApi(
+  token: string,
+  groupId: string,
+  text: string
+): Promise<WhatsAppGroup> {
+  const res = await apiJson<{ group: WhatsAppGroup }>(
+    `/api/whatsapp/groups/${encodeURIComponent(groupId)}/messages`,
+    { method: 'POST', body: JSON.stringify({ text }) },
+    token
+  );
+  return res.group;
 }
 
 export async function fetchAdminSuggestionsApi(token: string): Promise<GameSuggestion[]> {
