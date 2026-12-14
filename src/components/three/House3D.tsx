@@ -24,7 +24,12 @@ import {
 import { soundFX } from '../../utils/audio';
 import { PhoneArcadeGames } from '../PhoneArcadeAndMaker';
 import { getTotalWeeklyIncomeBreakdown } from '../../engine/careerLogic';
-import { DirectoryPlayerEntry, fetchPhoneDirectoryApi } from '../../engine/accountStorage';
+import {
+  DirectoryPlayerEntry,
+  askRealAiApi,
+  fetchPhoneDirectoryApi,
+  searchRealGoogleApi,
+} from '../../engine/accountStorage';
 
 export interface HouseVisitorConfig {
   ownerAccountId?: string;
@@ -323,6 +328,15 @@ export default function House3D({
   const [furnitureEditOpen, setFurnitureEditOpen] = useState(false);
   const [closetOpen, setClosetOpen] = useState(false);
   const [pcOpen, setPcOpen] = useState(false);
+  const [pcApp, setPcApp] = useState<'desktop' | 'chrome' | 'ai' | 'steam' | 'business'>('desktop');
+  const [pcChromeQuery, setPcChromeQuery] = useState('');
+  const [pcChromeResults, setPcChromeResults] = useState<Array<{ title: string; url: string; snippet: string }>>([]);
+  const [pcChromeLoading, setPcChromeLoading] = useState(false);
+  const [pcAiPrompt, setPcAiPrompt] = useState('');
+  const [pcAiMessages, setPcAiMessages] = useState<Array<{ role: 'user' | 'ai'; text: string }>>([
+    { role: 'ai', text: 'أهلاً بك في مساعد الذكاء الاصطناعي على جهازك PC! اسألني أي سؤال حقيقي.' },
+  ]);
+  const [pcAiLoading, setPcAiLoading] = useState(false);
   const [carriedChildId, setCarriedChildId] = useState<string | null>(null);
   const carriedChildIdRef = useRef<string | null>(null);
   carriedChildIdRef.current = carriedChildId;
@@ -1775,6 +1789,7 @@ export default function House3D({
       jerseyNumber: curCareer.contract.jerseyNumber,
       heightCm: curCareer.profile.heightCm,
       maxAniso,
+      outfitName: curCareer.equippedOutfitName,
     });
     if (curCareer.equippedWatch) {
       const watchBand = new THREE.Mesh(
@@ -4466,53 +4481,267 @@ export default function House3D({
         </div>
       )}
 
-      {/* Gaming PC Work & Management Modal */}
+      {/* Real Windows-style Gaming PC Desktop OS (Chrome, AI, Steam, Business) */}
       {pcOpen && (
-        <div className="fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#0b1320] border-2 border-sky-500/50 rounded-2xl p-5 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-sky-300">💻 جهاز البيسي الاحترافي (طاولة + كرسي + شاشة)</h3>
+        <div className="fixed inset-0 z-[65] bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className="w-full max-w-4xl h-[86vh] bg-gradient-to-br from-[#0c192c] via-[#091220] to-[#111827] border-2 border-sky-500/60 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+            {/* Top Window Bar */}
+            <div className="px-4 py-2.5 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-extrabold text-sky-300">🖥️ PSK OS Pro — Gaming PC</span>
+                {pcApp !== 'desktop' && (
+                  <button
+                    type="button"
+                    onClick={() => setPcApp('desktop')}
+                    className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-200 font-bold"
+                  >
+                    سطح المكتب
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setPcOpen(false)}
-                className="px-3 py-1 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold"
+                className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
               >
-                إغلاق
+                إغلاق ✕
               </button>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#080d14] border border-slate-800 space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-400">الدخل العام الأسبوعي:</span>
-                <strong className="text-emerald-400 font-mono-num">
-                  +${getTotalWeeklyIncomeBreakdown(career).total.toLocaleString()}
-                </strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">الأندية المملوكة:</span>
-                <strong className="text-amber-300">{career.ownedClubs?.length ?? (career.clubOwnership ? 1 : 0)}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">الاستثمارات في الشركات:</span>
-                <strong className="text-sky-300">{career.companyInvestments?.length ?? 0}</strong>
-              </div>
+
+            {/* Desktop / Active App Content */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+              {pcApp === 'desktop' && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  {[
+                    { id: 'chrome' as const, icon: '🌐', title: 'Google Chrome', sub: 'بحث ويب حقيقي', bg: 'from-sky-600/30 to-blue-900/30 border-sky-500/40' },
+                    { id: 'ai' as const, icon: '🤖', title: 'الذكاء الاصطناعي', sub: 'مساعد AI حقيقي', bg: 'from-purple-600/30 to-indigo-900/30 border-purple-500/40' },
+                    { id: 'steam' as const, icon: '🎮', title: 'Steam', sub: 'ألعاب PC و FC', bg: 'from-slate-700/40 to-slate-900/60 border-slate-500/40' },
+                    { id: 'business' as const, icon: '💼', title: 'إدارة الأعمال', sub: 'الأندية والاستثمارات', bg: 'from-emerald-600/30 to-teal-900/30 border-emerald-500/40' },
+                  ].map((app) => (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => setPcApp(app.id)}
+                      className={`p-5 rounded-2xl bg-gradient-to-br ${app.bg} border hover:scale-[1.02] transition text-center space-y-2`}
+                    >
+                      <div className="text-4xl">{app.icon}</div>
+                      <div className="text-sm font-extrabold text-white">{app.title}</div>
+                      <div className="text-[11px] text-slate-300">{app.sub}</div>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {pcApp === 'chrome' && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 bg-slate-900 p-2 rounded-xl border border-slate-700">
+                    <span className="text-lg">🌐</span>
+                    <input
+                      type="text"
+                      value={pcChromeQuery}
+                      onChange={(e) => setPcChromeQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && pcChromeQuery.trim()) {
+                          setPcChromeLoading(true);
+                          searchRealGoogleApi(pcChromeQuery.trim())
+                            .then((res) => setPcChromeResults(res.results ?? []))
+                            .catch(() => setPcChromeResults([]))
+                            .finally(() => setPcChromeLoading(false));
+                        }
+                      }}
+                      placeholder="ابحث في Google Chrome الحقيقي..."
+                      className="flex-1 bg-transparent text-xs text-white outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={pcChromeLoading || !pcChromeQuery.trim()}
+                      onClick={() => {
+                        if (!pcChromeQuery.trim()) return;
+                        setPcChromeLoading(true);
+                        searchRealGoogleApi(pcChromeQuery.trim())
+                          .then((res) => setPcChromeResults(res.results ?? []))
+                          .catch(() => setPcChromeResults([]))
+                          .finally(() => setPcChromeLoading(false));
+                      }}
+                      className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold"
+                    >
+                      {pcChromeLoading ? 'جاري البحث...' : 'بحث Google'}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    {[
+                      { label: 'يوتيوب', url: 'https://www.youtube.com' },
+                      { label: 'كووورة', url: 'https://www.kooora.com' },
+                      { label: 'ويكيبيديا', url: 'https://ar.wikipedia.org' },
+                    ].map((bm) => (
+                      <a
+                        key={bm.label}
+                        href={bm.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold"
+                      >
+                        🔗 {bm.label}
+                      </a>
+                    ))}
+                  </div>
+                  <div className="space-y-2.5">
+                    {pcChromeResults.map((r, i) => (
+                      <a
+                        key={i}
+                        href={r.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block p-3.5 rounded-xl bg-[#080d14] border border-slate-800 hover:border-sky-500/50 space-y-1"
+                      >
+                        <div className="text-xs font-extrabold text-sky-400">{r.title}</div>
+                        <div className="text-[10px] text-emerald-400 truncate">{r.url}</div>
+                        <div className="text-[11px] text-slate-300">{r.snippet}</div>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {pcApp === 'ai' && (
+                <div className="flex flex-col h-full space-y-3">
+                  <div className="flex-1 space-y-2 overflow-y-auto max-h-[52vh] p-2 rounded-xl bg-[#080d14] border border-slate-800">
+                    {pcAiMessages.map((m, i) => (
+                      <div
+                        key={i}
+                        className={`p-3 rounded-xl text-xs whitespace-pre-wrap ${
+                          m.role === 'user'
+                            ? 'bg-sky-600/25 border border-sky-500/40 text-white mr-8'
+                            : 'bg-purple-950/35 border border-purple-500/35 text-slate-100 ml-8'
+                        }`}
+                      >
+                        <div className="text-[10px] font-bold opacity-70 mb-1">
+                          {m.role === 'user' ? 'أنت' : '🤖 الذكاء الاصطناعي'}
+                        </div>
+                        {m.text}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={pcAiPrompt}
+                      onChange={(e) => setPcAiPrompt(e.target.value)}
+                      placeholder="اسأل الذكاء الاصطناعي الحقيقي..."
+                      className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={pcAiLoading || !pcAiPrompt.trim()}
+                      onClick={() => {
+                        if (!token || !pcAiPrompt.trim()) return;
+                        const q = pcAiPrompt.trim();
+                        setPcAiPrompt('');
+                        setPcAiMessages((prev) => [...prev, { role: 'user', text: q }]);
+                        setPcAiLoading(true);
+                        askRealAiApi(q, career.profile.fullName, token)
+                          .then((res) =>
+                            setPcAiMessages((prev) => [
+                              ...prev,
+                              { role: 'ai', text: res.reply || 'تم استلام ردك!' },
+                            ])
+                          )
+                          .catch(() =>
+                            setPcAiMessages((prev) => [
+                              ...prev,
+                              { role: 'ai', text: 'تعذر الاتصال بالذكاء الاصطناعي حالياً.' },
+                            ])
+                          )
+                          .finally(() => setPcAiLoading(false));
+                      }}
+                      className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold"
+                    >
+                      {pcAiLoading ? '...' : 'إرسال'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {pcApp === 'steam' && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-700 flex items-center justify-between text-xs">
+                    <span className="font-extrabold text-sky-300">🎮 مكتبة ألعاب Steam (FC / FIFA 2D وركلات الترجيح والمغامرة)</span>
+                  </div>
+                  <PhoneArcadeGames
+                    highScore={career.phoneState?.miniGameHighScore ?? 0}
+                    onNewHighScore={(s) =>
+                      onUpdateCareer?.((prev) => ({
+                        ...prev,
+                        phoneState: {
+                          ...(prev.phoneState ?? { installedApps: ['dialer', 'whatsapp'] }),
+                          miniGameHighScore: Math.max(s, prev.phoneState?.miniGameHighScore ?? 0),
+                        },
+                      }))
+                    }
+                  />
+                </div>
+              )}
+
+              {pcApp === 'business' && (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-xl bg-[#080d14] border border-slate-800 space-y-2 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">الدخل العام الأسبوعي:</span>
+                      <strong className="text-emerald-400 font-mono-num">
+                        +${getTotalWeeklyIncomeBreakdown(career).total.toLocaleString()}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">الأندية المملوكة:</span>
+                      <strong className="text-amber-300">{career.ownedClubs?.length ?? (career.clubOwnership ? 1 : 0)}</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">الاستثمارات في الشركات:</span>
+                      <strong className="text-sky-300">{career.companyInvestments?.length ?? 0}</strong>
+                    </div>
+                  </div>
+                  {onUpdateCareer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateCareer((prev) => ({
+                          ...prev,
+                          bankBalance: prev.bankBalance + 3500,
+                          fame: Math.min(100, prev.fame + 1),
+                        }));
+                        soundFX.playChime();
+                        showToast('💻 أنهيت جلسة عمل وبث مباشر على البيسي! +$3,500');
+                      }}
+                      className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
+                    >
+                      💼 العمل وإدارة المشاريع الآن (+$3,500)
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-            {onUpdateCareer && (
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateCareer((prev) => ({
-                    ...prev,
-                    bankBalance: prev.bankBalance + 3500,
-                    fame: Math.min(100, prev.fame + 1),
-                  }));
-                  soundFX.playChime();
-                  showToast('💻 أنهيت جلسة عمل وبث مباشر على البيسي! +$3,500');
-                }}
-                className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold"
-              >
-                💼 العمل وإدارة المشاريع الآن (+$3,500)
-              </button>
-            )}
+
+            {/* Windows-style Bottom Taskbar */}
+            <div className="px-4 py-2 bg-slate-950/95 border-t border-slate-800 flex items-center gap-2 overflow-x-auto">
+              {[
+                { id: 'desktop' as const, label: '🪟 ابدأ' },
+                { id: 'chrome' as const, label: '🌐 Chrome' },
+                { id: 'ai' as const, label: '🤖 AI' },
+                { id: 'steam' as const, label: '🎮 Steam' },
+                { id: 'business' as const, label: '💼 الأعمال' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setPcApp(t.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                    pcApp === t.id ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}

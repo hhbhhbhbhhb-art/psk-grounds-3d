@@ -14,7 +14,12 @@ import {
 } from '../../engine/careerLogic';
 import { readGamepadSnapshot, useDeviceMode } from '../../engine/deviceControl';
 import { getInvitableGuests, InvitableGuest } from '../../engine/socialInvites';
-import { animatePlayerRig, createPlayerModel, PlayerRig } from '../../three/models';
+import {
+  animatePlayerRig,
+  createLuxuryCarModel,
+  createPlayerModel,
+  PlayerRig,
+} from '../../three/models';
 import { createStudioRenderer } from '../../three/rendererSetup';
 import { createSidewalkTexture } from '../../three/textures';
 import { CareerState } from '../../types/career';
@@ -122,6 +127,70 @@ export default function Shop3D({
   onOpenPhone,
   onUpdateCareer,
 }: Shop3DProps) {
+  const ProductThumb3D = ({ kind, color }: { kind: 'car' | 'watch' | 'console' | 'pc' | 'sofa' | 'bed' | 'clothes' | 'food'; color: string }) => (
+    <div className="w-10 h-8 rounded-lg bg-slate-950/80 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+      {kind === 'car' && (
+        <svg viewBox="0 0 64 40" className="w-9 h-6">
+          <path d="M8 24 L16 12 L44 12 L54 22 L58 24 L58 30 L6 30 Z" fill={color} stroke="#fff" strokeWidth="1.5" />
+          <path d="M18 14 L42 14 L48 21 L14 21 Z" fill="#7dd3fc" opacity="0.85" />
+          <circle cx="17" cy="31" r="5" fill="#0f172a" stroke="#cbd5e1" strokeWidth="2" />
+          <circle cx="47" cy="31" r="5" fill="#0f172a" stroke="#cbd5e1" strokeWidth="2" />
+        </svg>
+      )}
+      {kind === 'watch' && (
+        <svg viewBox="0 0 40 40" className="w-7 h-7">
+          <rect x="15" y="3" width="10" height="34" rx="3" fill="#334155" />
+          <rect x="10" y="10" width="20" height="20" rx="5" fill={color} stroke="#fff" strokeWidth="1.5" />
+          <circle cx="20" cy="20" r="6" fill="#0f172a" />
+          <path d="M20 16 V20 L23 22" stroke="#38bdf8" strokeWidth="1.8" fill="none" />
+        </svg>
+      )}
+      {kind === 'console' && (
+        <svg viewBox="0 0 48 40" className="w-8 h-6">
+          <rect x="10" y="6" width="28" height="28" rx="4" fill={color} stroke="#38bdf8" strokeWidth="1.5" />
+          <rect x="15" y="12" width="18" height="4" rx="2" fill="#0ea5e9" />
+          <circle cx="17" cy="25" r="2.5" fill="#cbd5e1" />
+          <circle cx="31" cy="25" r="2.5" fill="#cbd5e1" />
+        </svg>
+      )}
+      {kind === 'pc' && (
+        <svg viewBox="0 0 48 40" className="w-8 h-6">
+          <rect x="6" y="6" width="26" height="18" rx="2" fill="#0ea5e9" stroke="#e2e8f0" strokeWidth="1.5" />
+          <rect x="16" y="24" width="6" height="6" fill="#94a3b8" />
+          <rect x="35" y="8" width="9" height="24" rx="2" fill="#1e293b" stroke={color} strokeWidth="1.5" />
+        </svg>
+      )}
+      {kind === 'sofa' && (
+        <svg viewBox="0 0 56 40" className="w-9 h-6">
+          <rect x="8" y="12" width="40" height="12" rx="4" fill={color} />
+          <rect x="6" y="20" width="44" height="10" rx="3" fill={color} stroke="#fff" strokeWidth="1" />
+          <rect x="10" y="30" width="4" height="5" fill="#78350f" />
+          <rect x="42" y="30" width="4" height="5" fill="#78350f" />
+        </svg>
+      )}
+      {kind === 'bed' && (
+        <svg viewBox="0 0 56 40" className="w-9 h-6">
+          <rect x="6" y="10" width="8" height="22" rx="2" fill="#78350f" />
+          <rect x="14" y="18" width="36" height="10" rx="3" fill="#f8fafc" />
+          <rect x="24" y="18" width="26" height="10" rx="2" fill={color} />
+          <rect x="6" y="28" width="44" height="4" fill="#451a03" />
+        </svg>
+      )}
+      {kind === 'clothes' && (
+        <svg viewBox="0 0 44 40" className="w-7 h-6">
+          <path d="M14 6 L8 12 L12 18 L15 15 L15 34 L29 34 L29 15 L32 18 L36 12 L30 6 L25 9 L19 9 Z" fill={color} stroke="#fff" strokeWidth="1.2" />
+        </svg>
+      )}
+      {kind === 'food' && (
+        <svg viewBox="0 0 44 40" className="w-7 h-6">
+          <path d="M8 18 C8 10 36 10 36 18 Z" fill="#f59e0b" />
+          <rect x="7" y="19" width="30" height="5" rx="2" fill="#78350f" />
+          <rect x="9" y="24" width="26" height="4" rx="2" fill="#10b981" />
+          <rect x="8" y="28" width="28" height="5" rx="3" fill="#d97706" />
+        </svg>
+      )}
+    </div>
+  );
   const [deviceMode] = useDeviceMode();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const moveRef = useRef({ x: 0, z: 0 });
@@ -205,6 +274,52 @@ export default function Shop3D({
     );
     exitPad.position.set(0, 0.025, shopD / 2 - 0.5);
     scene.add(backWall, leftWall, rightWall, frontLeft, frontRight, exitPad);
+
+    // 3D Product Showcase Pedestals Inside Each Store
+    if (shopKind === 'dealership') {
+      [-4.2, 4.2].forEach((cx, ci) => {
+        const sc = createLuxuryCarModel(ci === 0 ? '#ef4444' : '#0ea5e9', 'spoiler');
+        sc.scale.setScalar(0.75);
+        sc.position.set(cx, 0.05, -0.5);
+        sc.rotation.y = ci === 0 ? 0.45 : -0.45;
+        scene.add(sc);
+      });
+    } else if (shopKind === 'electronics_store') {
+      [-3.8, 0, 3.8].forEach((px, pi) => {
+        const ped = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 0.9, 1.1),
+          new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.3 })
+        );
+        ped.position.set(px, 0.45, -1.2);
+        const dev = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95, pi === 1 ? 0.65 : 0.35, 0.6),
+          new THREE.MeshStandardMaterial({ color: pi === 0 ? '#f8fafc' : '#38bdf8', emissive: '#0284c7', emissiveIntensity: 0.4 })
+        );
+        dev.position.set(px, 1.15, -1.2);
+        scene.add(ped, dev);
+      });
+    } else if (shopKind === 'clothing_store') {
+      ['#f8fafc', '#1e293b', '#10b981', '#ec4899'].forEach((col, ci) => {
+        const man = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.34, 1.55, 12),
+          new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })
+        );
+        man.position.set(-4.5 + ci * 3, 0.85, -1.5);
+        scene.add(man);
+      });
+    } else if (shopKind === 'furniture_store') {
+      const dispSofa = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 0.75, 1.2),
+        new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.6 })
+      );
+      dispSofa.position.set(-3.2, 0.38, -1.2);
+      const dispBed = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.55, 2.8),
+        new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.5 })
+      );
+      dispBed.position.set(3.4, 0.28, -1.2);
+      scene.add(dispSofa, dispBed);
+    }
 
     // Cashier Desk & Clerk
     const desk = new THREE.Mesh(
@@ -709,8 +824,13 @@ export default function Shop3D({
                     : 'bg-slate-900/90 border-slate-700 hover:border-sky-400 text-white disabled:opacity-50'
                 }`}
               >
-                <div className="text-xs font-extrabold truncate">{car.name}</div>
-                <div className="text-[10px] text-slate-400">{car.topSpeedKmh} كم/س</div>
+                <div className="flex items-center gap-2 mb-1">
+                  <ProductThumb3D kind="car" color={car.colorHex} />
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold truncate">{car.name}</div>
+                    <div className="text-[10px] text-slate-400">{car.topSpeedKmh} كم/س</div>
+                  </div>
+                </div>
                 <div className="text-[11px] font-mono-num font-bold text-amber-300 mt-1">
                   {car.owned ? 'مملوكة ✓' : `$${car.price.toLocaleString()}`}
                 </div>
@@ -765,7 +885,16 @@ export default function Shop3D({
                         }}
                         className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-sky-400 text-right text-white disabled:opacity-50"
                       >
-                        <div className="text-[11px] font-extrabold">{item.name}</div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <ProductThumb3D
+                            kind={item.id === 'smartwatch' ? 'watch' : item.category === 'console' ? 'console' : 'pc'}
+                            color={item.color}
+                          />
+                          <div className="flex items-center gap-2 mb-1">
+                          <ProductThumb3D kind="sofa" color={item.color} />
+                          <div className="text-[11px] font-extrabold">{item.name}</div>
+                        </div>
+                        </div>
                         <div className="text-[10px] text-slate-400">{item.desc}</div>
                         <div className="text-[10px] font-mono-num font-bold text-amber-300 mt-1">
                           {!isTv && owned ? 'مملوك ✓' : `$${item.price.toLocaleString()}`}
@@ -819,7 +948,10 @@ export default function Shop3D({
                         }}
                         className="p-2 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-emerald-400 text-right text-white disabled:opacity-50"
                       >
-                        <div className="text-[11px] font-extrabold">{bed.name}</div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <ProductThumb3D kind="bed" color="#0ea5e9" />
+                          <div className="text-[11px] font-extrabold">{bed.name}</div>
+                        </div>
                         <div className="text-[10px] font-mono-num font-bold text-emerald-300">
                           {owned ? 'مملوك ✓' : `$${bed.price.toLocaleString()}`}
                         </div>
@@ -848,8 +980,8 @@ export default function Shop3D({
                         }}
                         className="p-2 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-pink-400 text-right text-white disabled:opacity-50"
                       >
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-3 h-3 rounded-full shrink-0 border border-white/40" style={{ backgroundColor: cl.color }} />
+                        <div className="flex items-center gap-2">
+                          <ProductThumb3D kind="clothes" color={cl.color} />
                           <span className="text-[11px] font-extrabold">{cl.name}</span>
                         </div>
                         <div className="text-[10px] font-mono-num font-bold text-amber-300 mt-1">
@@ -883,9 +1015,9 @@ export default function Shop3D({
                 }}
                 className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-emerald-400 text-right text-white disabled:opacity-50"
               >
-                <div className="text-xs font-extrabold flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                  {it.name}
+                <div className="flex items-center gap-2">
+                  <ProductThumb3D kind="food" color="#f59e0b" />
+                  <div className="text-xs font-extrabold">{it.name}</div>
                 </div>
                 <div className="text-[11px] font-mono-num font-bold text-emerald-300 mt-1">
                   ${it.cost}

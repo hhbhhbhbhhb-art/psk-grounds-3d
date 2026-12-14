@@ -1390,9 +1390,17 @@ export default function Grounds3D({
     const ballVel = new THREE.Vector3();
 
     // --- 2. CAR DEALERSHIP (-25, 24) ---
-    const showroomBuilding = buildShopBuilding(12, 4.6, 8, '#1e293b', '#0284c7');
+    const showroomBuilding = buildShopBuilding(12, 4.8, 8.5, '#0f172a', '#38bdf8');
     showroomBuilding.position.set(-25, 0, 24);
-    scene.add(showroomBuilding);
+    const roofCarPedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.4, 2.7, 0.45, 20),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.7, roughness: 0.25 })
+    );
+    roofCarPedestal.position.set(-25, 5.05, 24);
+    const roofShowCar = createLuxuryCarModel('#ef4444', 'spoiler');
+    roofShowCar.scale.setScalar(0.85);
+    roofShowCar.position.set(-25, 5.3, 24);
+    scene.add(showroomBuilding, roofCarPedestal, roofShowCar);
 
     const showcaseColors = ['#dc2626', '#f59e0b', '#0ea5e9'];
     const showcaseCars: THREE.Group[] = [];
@@ -1407,25 +1415,75 @@ export default function Grounds3D({
     // --- 3. GROCERY, RESTAURANT, MARKET, SCHOOL, AND FUEL STATION ---
     const groceryBldg = buildShopBuilding(10, 4.2, 7.5, '#065f46', '#10b981');
     groceryBldg.position.copy(GROCERY_POS);
-    scene.add(groceryBldg);
+    const groceryAwning = new THREE.Mesh(
+      new THREE.BoxGeometry(8.8, 0.28, 1.8),
+      new THREE.MeshStandardMaterial({ color: '#10b981', roughness: 0.5 })
+    );
+    groceryAwning.position.set(GROCERY_POS.x, 2.9, GROCERY_POS.z + 4.4);
+    groceryAwning.rotation.x = 0.18;
+    scene.add(groceryBldg, groceryAwning);
 
     const restBldg = buildShopBuilding(11, 4.4, 8, '#7c2d12', '#f59e0b');
     restBldg.position.copy(RESTAURANT_POS);
-    scene.add(restBldg);
+    const restAwning = new THREE.Mesh(
+      new THREE.BoxGeometry(9.6, 0.28, 2.0),
+      new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.45 })
+    );
+    restAwning.position.set(RESTAURANT_POS.x, 2.95, RESTAURANT_POS.z + 4.6);
+    restAwning.rotation.x = 0.2;
+    [-2.8, 2.8].forEach((px) => {
+      const patioTbl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.65, 0.65, 0.08, 12),
+        new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.4 })
+      );
+      patioTbl.position.set(RESTAURANT_POS.x + px, 0.72, RESTAURANT_POS.z + 5.6);
+      const patioPole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 1.9, 8),
+        new THREE.MeshStandardMaterial({ color: '#475569' })
+      );
+      patioPole.position.set(RESTAURANT_POS.x + px, 1.0, RESTAURANT_POS.z + 5.6);
+      const umbrella = new THREE.Mesh(
+        new THREE.ConeGeometry(1.15, 0.45, 12),
+        new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.6 })
+      );
+      umbrella.position.set(RESTAURANT_POS.x + px, 2.05, RESTAURANT_POS.z + 5.6);
+      scene.add(patioTbl, patioPole, umbrella);
+    });
+    scene.add(restBldg, restAwning);
 
-    const marketBldg = buildShopBuilding(13, 5.0, 8.5, '#1e3a8a', '#38bdf8');
+    const marketBldg = buildShopBuilding(13, 5.2, 8.5, '#1e3a8a', '#38bdf8');
     marketBldg.position.copy(MARKET_POS);
-    scene.add(marketBldg);
+    const mallAtrium = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 1.6, 5.2),
+      new THREE.MeshPhysicalMaterial({ color: '#bae6fd', transparent: true, opacity: 0.55, roughness: 0.08 })
+    );
+    mallAtrium.position.set(MARKET_POS.x, 6.0, MARKET_POS.z);
+    scene.add(marketBldg, mallAtrium);
 
-    // School Building (-42, 0, -28)
+    // School Building (-42, 0, -28) with Clock Tower & Yellow School Bus
     const schoolBldg = buildShopBuilding(14, 5.4, 9.5, '#92400e', '#facc15');
     schoolBldg.position.copy(SCHOOL_POS);
+    const clockTower = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 3.2, 2.6),
+      new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.6 })
+    );
+    clockTower.position.set(SCHOOL_POS.x, 7.0, SCHOOL_POS.z);
+    const clockFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.72, 16),
+      new THREE.MeshStandardMaterial({ color: '#fef9c3', emissive: '#fde047', emissiveIntensity: 0.5 })
+    );
+    clockFace.position.set(SCHOOL_POS.x, 7.2, SCHOOL_POS.z + 1.32);
+    const schoolBus = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 1.65, 1.75),
+      new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35 })
+    );
+    schoolBus.position.set(SCHOOL_POS.x + 5.5, 0.9, SCHOOL_POS.z + 6.5);
     const schoolYard = new THREE.Mesh(
       new THREE.BoxGeometry(17, 0.05, 14),
       new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.88 })
     );
     schoolYard.position.set(SCHOOL_POS.x, 0.025, SCHOOL_POS.z + 2.5);
-    scene.add(schoolYard, schoolBldg);
+    scene.add(schoolYard, schoolBldg, clockTower, clockFace, schoolBus);
 
     // Fuel & Repair Station (42, 0, -14)
     const fuelStationBldg = buildFuelStationMesh();
@@ -1467,14 +1525,27 @@ export default function Grounds3D({
     roofConsoleSign.position.set(ELECTRONICS_STORE_POS.x, 5.6, ELECTRONICS_STORE_POS.z);
     scene.add(elecStoreBldg, roofConsoleSign);
 
-    // Furniture Store (-42, 0, 26)
+    // Furniture Store (-42, 0, 26) with Rooftop Sofa Display
     const furnStoreBldg = buildShopBuilding(11, 4.6, 8, '#292524', '#f59e0b');
     furnStoreBldg.position.copy(FURNITURE_STORE_POS);
-    scene.add(furnStoreBldg);
+    const roofSofa = new THREE.Mesh(
+      new THREE.BoxGeometry(2.8, 0.9, 1.3),
+      new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.45 })
+    );
+    roofSofa.position.set(FURNITURE_STORE_POS.x, 5.2, FURNITURE_STORE_POS.z);
+    scene.add(furnStoreBldg, roofSofa);
 
-    // Clothing Store (-28, 0, -38)
+    // Clothing Store (-28, 0, -38) with Colorful Fashion Display
     const clothStoreBldg = buildShopBuilding(11, 4.6, 8, '#1e1b4b', '#ec4899');
     clothStoreBldg.position.copy(CLOTHING_STORE_POS);
+    [-2.0, 2.0].forEach((mx, mi) => {
+      const mBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.38, 1.65, 10),
+        new THREE.MeshStandardMaterial({ color: mi === 0 ? '#ec4899' : '#38bdf8', roughness: 0.4 })
+      );
+      mBody.position.set(CLOTHING_STORE_POS.x + mx, 0.9, CLOTHING_STORE_POS.z + 4.4);
+      scene.add(mBody);
+    });
     scene.add(clothStoreBldg);
 
     // Mosque (42, 0, 14) with Dome & Minaret
@@ -1897,12 +1968,21 @@ export default function Grounds3D({
     // --- 6. PLAYER AVATAR & DRIVABLE CAR + HEADLIGHTS + FAMILY FOLLOWERS ---
     const playerRig = createPlayerModel({
       appearance: career.profile.appearance,
-      primaryColor: careerClub.primaryColor,
+      primaryColor: career.equippedOutfitColor || careerClub.primaryColor,
       secondaryColor: careerClub.secondaryColor,
       jerseyNumber: career.contract.jerseyNumber,
       heightCm: career.profile.heightCm,
       maxAniso,
+      outfitName: career.equippedOutfitName,
     });
+    if (career.equippedWatch) {
+      const watchBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.085, 0.09, 10),
+        new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.85, roughness: 0.2 })
+      );
+      watchBand.position.set(0, -0.34, 0);
+      playerRig.rightArm.add(watchBand);
+    }
     playerRig.root.position.set(playerTransformRef.current.x, 0, playerTransformRef.current.z);
     playerRig.root.rotation.y = playerTransformRef.current.rotY;
     scene.add(playerRig.root);
