@@ -237,14 +237,97 @@ export function VirtualJoystick({
   onVector,
   size = 104,
   accent = 'emerald',
+  variant = 'dpad',
 }: {
   label?: string;
   onVector: (x: number, z: number) => void;
   size?: number;
   accent?: 'emerald' | 'sky';
+  variant?: 'dpad' | 'stick';
 }) {
   const dirsRef = useRef({ up: false, down: false, left: false, right: false });
   const [activeDirs, setActiveDirs] = useState({ up: false, down: false, left: false, right: false });
+
+  // Analog stick state (used when variant === 'stick')
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+
+  if (variant === 'stick') {
+    const maxRadius = size * 0.34;
+    const knobSize = Math.max(30, Math.round(size * 0.42));
+    const ringClass = accent === 'sky' ? 'border-sky-400/50 bg-slate-950/75' : 'border-emerald-400/50 bg-slate-950/75';
+    const knobClass = accent === 'sky' ? 'bg-sky-400 shadow-sky-500/40' : 'bg-emerald-400 shadow-emerald-500/40';
+
+    const updateStick = (clientX: number, clientY: number) => {
+      const el = padRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      const clampedDist = Math.min(dist, maxRadius);
+      const nx = dist > 0.001 ? (dx / dist) * clampedDist : 0;
+      const ny = dist > 0.001 ? (dy / dist) * clampedDist : 0;
+      setKnob({ x: nx, y: ny });
+      onVector(nx / maxRadius, ny / maxRadius);
+    };
+
+    const resetStick = () => {
+      pointerIdRef.current = null;
+      setKnob({ x: 0, y: 0 });
+      onVector(0, 0);
+    };
+
+    return (
+      <div className="flex flex-col items-center gap-1 select-none touch-none">
+        <div
+          ref={padRef}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            pointerIdRef.current = e.pointerId;
+            try {
+              (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+            updateStick(e.clientX, e.clientY);
+          }}
+          onPointerMove={(e) => {
+            if (pointerIdRef.current !== e.pointerId) return;
+            e.preventDefault();
+            e.stopPropagation();
+            updateStick(e.clientX, e.clientY);
+          }}
+          onPointerUp={(e) => {
+            if (pointerIdRef.current !== e.pointerId) return;
+            e.stopPropagation();
+            resetStick();
+          }}
+          onPointerCancel={(e) => {
+            if (pointerIdRef.current !== e.pointerId) return;
+            e.stopPropagation();
+            resetStick();
+          }}
+          style={{ width: size, height: size }}
+          className={`relative rounded-full border-2 ${ringClass} flex items-center justify-center shadow-xl touch-none`}
+        >
+          <div
+            style={{
+              width: knobSize,
+              height: knobSize,
+              transform: `translate(${knob.x}px, ${knob.y}px)`,
+            }}
+            className={`rounded-full ${knobClass} shadow-lg pointer-events-none transition-transform duration-75`}
+          />
+        </div>
+        <span className="text-[10px] font-bold text-slate-200 drop-shadow">{label}</span>
+      </div>
+    );
+  }
 
   const emit = (next: { up: boolean; down: boolean; left: boolean; right: boolean }) => {
     dirsRef.current = next;
