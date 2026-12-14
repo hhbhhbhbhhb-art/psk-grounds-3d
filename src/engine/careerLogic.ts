@@ -40,7 +40,7 @@ import {
   WorldCupStage,
 } from '../types/career';
 
-export const DEFAULT_INSTALLED_APPS: PhoneAppId[] = ['dialer', 'whatsapp', 'bank'];
+export const DEFAULT_INSTALLED_APPS: PhoneAppId[] = ['dialer', 'whatsapp', 'camera', 'bank'];
 
 export const DEFAULT_NPC_CONTACTS = [
   {
@@ -618,9 +618,12 @@ export function normalizeCareerState(raw: CareerState): CareerState {
     });
   const phoneNumber = raw.phoneNumber || generateCareerPhoneNumber(`${raw.id}_${raw.profile.fullName}`);
   const existingApps = raw.phoneState?.installedApps ?? [...DEFAULT_INSTALLED_APPS];
-  const mergedApps: PhoneAppId[] = existingApps.includes('dialer')
+  let mergedApps: PhoneAppId[] = existingApps.includes('dialer')
     ? existingApps
     : (['dialer', ...existingApps] as PhoneAppId[]);
+  if (!mergedApps.includes('camera')) {
+    mergedApps = [...mergedApps, 'camera'];
+  }
 
   const phoneState = {
     installedApps: mergedApps,
