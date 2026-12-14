@@ -129,6 +129,7 @@ interface PersistedDatabase {
   youtubeVideos?: InGameYouTubeVideo[];
   instagramPosts?: InGameInstagramPost[];
   whatsappGroups?: WhatsAppGroup[];
+  ownedClubsRegistry?: Record<string, { ownerAccountId: string; ownerName: string; clubName: string }>;
 }
 
 function loadDatabase(): PersistedDatabase {
@@ -156,6 +157,10 @@ function loadDatabase(): PersistedDatabase {
         youtubeVideos: Array.isArray(parsed.youtubeVideos) ? parsed.youtubeVideos : [],
         instagramPosts: Array.isArray(parsed.instagramPosts) ? parsed.instagramPosts : [],
         whatsappGroups: Array.isArray(parsed.whatsappGroups) ? parsed.whatsappGroups : [],
+        ownedClubsRegistry:
+          parsed.ownedClubsRegistry && typeof parsed.ownedClubsRegistry === 'object'
+            ? parsed.ownedClubsRegistry
+            : {},
       };
     }
   } catch {
@@ -173,6 +178,7 @@ function loadDatabase(): PersistedDatabase {
     youtubeVideos: [],
     instagramPosts: [],
     whatsappGroups: [],
+    ownedClubsRegistry: {},
   };
 }
 
@@ -3775,6 +3781,57 @@ async function startServer() {
     }
 
     res.json({ reply: '', source: 'local' });
+  });
+
+  // --- GLOBAL CLUB OWNERSHIP REGISTRY ---
+  app.get('/api/clubs/ownership', requireAuth, (_req: AuthedRequest, res: Response) => {
+    const reg: Record<string, { ownerAccountId: string; ownerName: string; clubName: string }> = {
+      ...(db.ownedClubsRegistry ?? {}),
+    };
+    for (const a of db.accounts) {
+      for (const c of a.careers) {
+        const list = c.ownedClubs && c.ownedClubs.length > 0 ? c.ownedClubs : c.clubOwnership ? [c.clubOwnership] : [];
+        for (const oc of list) {
+          if (oc?.clubId && !reg[oc.clubId]) {
+            reg[oc.clubId] = {
+              ownerAccountId: a.id,
+              ownerName: c.profile.fullName || a.displayName,
+              clubName: oc.clubName,
+            };
+          }
+        }
+      }
+    }
+    res.json({ registry: reg });
+  });
+
+  app.post('/api/clubs/claim', requireAuth, (req: AuthedRequest, res: Response) => {
+    const acc = req.auth?.sub ? db.accounts.find((a) => a.id === req.auth?.sub) : undefined;
+    if (!acc) {
+      res.status(401).json({ error: 'جلسة غير صالحة.' });
+      return;
+    }
+    const body = req.body as { clubId?: unknown; clubName?: unknown; ownerName?: unknown };
+    const clubId = typeof body?.clubId === 'string' ? body.clubId.trim() : '';
+    const clubName = typeof body?.clubName === 'string' ? body.clubName.trim() : clubId;
+    const ownerName = typeof body?.ownerName === 'string' ? body.ownerName.trim() : acc.displayName;
+    if (!clubId) {
+      res.status(400).json({ error: 'معرف النادي مطلوب.' });
+      return;
+    }
+    if (!db.ownedClubsRegistry) db.ownedClubsRegistry = {};
+    const existing = db.ownedClubsRegistry[clubId];
+    if (existing && existing.ownerAccountId !== acc.id) {
+      res.status(409).json({ error: `هذا النادي مملوك بالفعل للاعب ${existing.ownerName}.` });
+      return;
+    }
+    db.ownedClubsRegistry[clubId] = {
+      ownerAccountId: acc.id,
+      ownerName,
+      clubName,
+    };
+    saveDatabase(db);
+    res.json({ registry: db.ownedClubsRegistry });
   });
 
   // House Social Likes & Star Ratings (persisted in store.json)
