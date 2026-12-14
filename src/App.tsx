@@ -1430,6 +1430,13 @@ export default function App() {
           <PhoneModal
             career={career}
             token={token}
+            locationLabel={
+              screen === 'house3d'
+                ? 'في البيت 🏡'
+                : screen === 'grounds3d'
+                  ? 'العالم المفتوح 🌍'
+                  : 'القائمة الرئيسية'
+            }
             isAdmin={Boolean(adminSession)}
             onOpenAdminPanel={() => setScreen('admin')}
             initialRoute={phoneInitialRoute}
