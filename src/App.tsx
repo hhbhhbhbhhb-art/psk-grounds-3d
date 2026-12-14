@@ -32,6 +32,7 @@ import {
   loginAccountApi,
   MAX_CAREERS_PER_ACCOUNT,
   registerAccountApi,
+  restoreAccountCareersApi,
   saveAuthSession,
   saveLocalAccountSnapshot,
   selectCareerApi,
@@ -180,21 +181,51 @@ export default function App() {
   // Refresh saved account session from server on startup without forcing logout on transient errors
   useEffect(() => {
     if (!initialSession.token || isOfflineToken(initialSession.token)) return;
+    const tok = initialSession.token;
+    const cached = initialSession.account;
     let active = true;
-    fetchMeApi(initialSession.token)
-      .then((res) => {
-        if (!active || !res.account) return;
-        saveLocalAccountSnapshot(res.account);
-        currentAccountRef.current = res.account;
-        setCurrentAccount(res.account);
+    fetchMeApi(tok)
+      .then(async (res) => {
+        if (!active) return;
+        const serverAcc = res.account;
+        if (
+          cached &&
+          cached.careers.length > 0 &&
+          (!serverAcc || serverAcc.careers.length < cached.careers.length)
+        ) {
+          try {
+            const restored = await restoreAccountCareersApi(tok, cached);
+            if (!active) return;
+            saveLocalAccountSnapshot(restored);
+            currentAccountRef.current = restored;
+            setCurrentAccount(restored);
+            return;
+          } catch {
+            // keep cached
+          }
+        }
+        if (serverAcc) {
+          saveLocalAccountSnapshot(serverAcc);
+          currentAccountRef.current = serverAcc;
+          setCurrentAccount(serverAcc);
+        }
       })
-      .catch(() => {
-        // Keep cached session if offline or transient error (401 is handled by unauthorizedHandler)
+      .catch(async () => {
+        if (!active || !cached || cached.careers.length === 0) return;
+        try {
+          const restored = await restoreAccountCareersApi(tok, cached);
+          if (!active) return;
+          saveLocalAccountSnapshot(restored);
+          currentAccountRef.current = restored;
+          setCurrentAccount(restored);
+        } catch {
+          // Keep cached session if offline or transient error
+        }
       });
     return () => {
       active = false;
     };
-  }, [initialSession.token]);
+  }, [initialSession.token, initialSession.account]);
 
   const setCareer = (
     updater: CareerState | null | ((prev: CareerState | null) => CareerState | null)
