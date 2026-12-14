@@ -139,6 +139,9 @@ export default function App() {
   const [isFamilyMatch, setIsFamilyMatch] = useState(false);
   const [forcedAdminMatch, setForcedAdminMatch] = useState<AdminForceMatchPayload | null>(null);
   const [adoptedParentHouse, setAdoptedParentHouse] = useState<HouseVisitorConfig | null>(null);
+  const [liveVisitHouse, setLiveVisitHouse] = useState<HouseVisitorConfig | null>(null);
+  const [realHouseInvite, setRealHouseInvite] = useState<HouseVisitorConfig | null>(null);
+  const appHouseWsRef = useRef<WebSocket | null>(null);
   const [challengeRoomCode, setChallengeRoomCode] = useState<string | null>(null);
   const [matchWeather, setMatchWeather] = useState<WeatherCondition>('clear');
   const [ceremonyModalOpen, setCeremonyModalOpen] = useState(false);
@@ -153,6 +156,31 @@ export default function App() {
   );
 
   const legacyLocalCareers = useMemo(() => getLegacyLocalCareers(), []);
+
+  useEffect(() => {
+    if (!token || isOfflineToken(token)) return;
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+    appHouseWsRef.current = ws;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'auth', token }));
+    };
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(String(ev.data)) as { type?: string; host?: HouseVisitorConfig };
+        if (msg.type === 'house:invite_incoming' && msg.host) {
+          setRealHouseInvite(msg.host);
+          soundFX.playChime();
+        }
+      } catch {
+        // ignore
+      }
+    };
+    return () => {
+      appHouseWsRef.current = null;
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
+    };
+  }, [token]);
   const rawCareer = getActiveCareer(currentAccount);
   const career = useMemo(() => (rawCareer ? normalizeCareerState(rawCareer) : null), [rawCareer]);
 
@@ -936,9 +964,14 @@ export default function App() {
         {screen === 'house3d' ? (
           <House3D
             career={career}
-            visitorConfig={adoptedParentHouse}
+            token={token}
+            myAccountId={currentAccount.id}
+            visitorConfig={liveVisitHouse ?? adoptedParentHouse}
             onUpdateCareer={(updater) => setCareer((prev) => (prev ? updater(prev) : prev))}
-            onExit={() => setScreen('hub')}
+            onExit={() => {
+              setLiveVisitHouse(null);
+              setScreen('hub');
+            }}
             onOpenPhone={() => openPhoneAt('lock')}
             onTrainSon={() => {
               setCareer((prev) => {
@@ -1532,6 +1565,44 @@ export default function App() {
               );
             }}
           />
+        )}
+
+        {realHouseInvite && (
+          <div className="fixed inset-0 z-[95] bg-black/75 flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-[#091220] border-2 border-emerald-400 rounded-2xl p-5 text-center space-y-3 shadow-2xl">
+              <div className="text-3xl">🏡✨</div>
+              <h3 className="text-base font-extrabold text-emerald-300">دعوة لزيارة منزل لاعب حقيقي</h3>
+              <p className="text-xs text-slate-200">
+                يدعوك <strong className="text-white">{realHouseInvite.ownerName}</strong> للدخول إلى منزله 3D ومقابلة عائلته!
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const inv = realHouseInvite;
+                    if (appHouseWsRef.current?.readyState === WebSocket.OPEN && inv.ownerAccountId) {
+                      appHouseWsRef.current.send(
+                        JSON.stringify({ type: 'house:invite_accept', hostAccountId: inv.ownerAccountId })
+                      );
+                    }
+                    setLiveVisitHouse(inv);
+                    setRealHouseInvite(null);
+                    setScreen('house3d');
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
+                >
+                  قبول ودخول البيت
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRealHouseInvite(null)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
+                >
+                  رفض
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {seasonAwardsOpen && career.pendingSeasonAwards && (
