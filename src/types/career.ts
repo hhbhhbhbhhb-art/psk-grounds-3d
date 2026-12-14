@@ -810,6 +810,7 @@ export interface GroundsRemotePlayer {
   trophiesCount: number;
   houseLikes?: number;
   houseRating?: number;
+  familyCompanions?: Array<{ name: string; gender: 'spouse' | 'boy' | 'girl' }>;
 }
 
 export interface UserAccount {
