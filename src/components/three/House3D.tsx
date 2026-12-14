@@ -306,7 +306,28 @@ export default function House3D({
   const [tvOpen, setTvOpen] = useState(false);
   const [trophyInspectorOpen, setTrophyInspectorOpen] = useState(false);
   const [gameRoomToast, setGameRoomToast] = useState<string | null>(null);
-  const [tvChannel, setTvChannel] = useState<'news' | 'analysis' | 'standings'>('news');
+  const [tvChannel, setTvChannel] = useState<'news' | 'analysis' | 'standings' | 'hodhod' | 'majid' | 'sports' | 'youtube'>('youtube');
+  const [tvYtVideos, setTvYtVideos] = useState<Array<{ id: string; videoId: string; title: string; channel: string; published: string }>>([]);
+  const [tvYtEmbedId, setTvYtEmbedId] = useState<string | null>(null);
+  const [tvLocalVideoSrc, setTvLocalVideoSrc] = useState<string | null>(null);
+  const [tvYtQuery, setTvYtQuery] = useState('');
+  const [tvYtLoading, setTvYtLoading] = useState(false);
+
+  const loadTvYouTube = (query: string) => {
+    setTvYtLoading(true);
+    fetch(`/api/media/youtube-search?q=${encodeURIComponent(query)}`)
+      .then((r) => r.json())
+      .then((d: { videos?: Array<{ id: string; videoId: string; title: string; channel: string; published: string }> }) => {
+        const list = Array.isArray(d.videos) ? d.videos : [];
+        setTvYtVideos(list);
+        if (list[0]?.videoId) {
+          setTvLocalVideoSrc(null);
+          setTvYtEmbedId(list[0].videoId);
+        }
+      })
+      .catch(() => setTvYtVideos([]))
+      .finally(() => setTvYtLoading(false));
+  };
   const [roomPreset, setRoomPreset] = useState<RoomPreset>('free');
   const [nearZone, setNearZone] = useState<NearZone>('none');
   const [isSwimmingUi, setIsSwimmingUi] = useState(false);
@@ -3404,35 +3425,151 @@ export default function House3D({
       {tvOpen && (
         <div className="absolute inset-0 bg-black/75 flex items-center justify-center p-4 z-40">
           <div className="w-full max-w-2xl bg-[#091220] border-2 border-slate-700 rounded-2xl overflow-hidden shadow-2xl">
-            <div className="bg-slate-900 px-5 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
-                <span className="px-2.5 py-1 rounded bg-emerald-500 text-slate-950 font-bold text-xs">
-                  البث المباشر
+            <div className="bg-slate-900 px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-1 rounded bg-red-600 text-white font-extrabold text-xs">
+                  Smart TV 📺
                 </span>
-                <span className="font-bold text-white text-sm">استوديو التحليلات الرياضية</span>
+                <span className="font-bold text-white text-xs sm:text-sm">التلفزيون الذكي</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                {(['news', 'analysis', 'standings'] as const).map((ch) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'youtube', label: '▶️ يوتيوب' },
+                    { id: 'hodhod', label: '🐤 هدهد' },
+                    { id: 'majid', label: '🌟 ماجد' },
+                    { id: 'sports', label: '⚽ الرياضية' },
+                    { id: 'news', label: '📰 الأخبار' },
+                    { id: 'analysis', label: '📊 مستواك' },
+                    { id: 'standings', label: '🏆 الدوري' },
+                  ] as const
+                ).map((ch) => (
                   <button
-                    key={ch}
-                    onClick={() => setTvChannel(ch)}
-                    className={`px-3 py-1 rounded text-xs font-semibold ${
-                      tvChannel === ch ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'
+                    key={ch.id}
+                    type="button"
+                    onClick={() => {
+                      setTvChannel(ch.id);
+                      if (ch.id === 'hodhod') loadTvYouTube('قناة هدهد للأطفال');
+                      else if (ch.id === 'majid') loadTvYouTube('قناة ماجد للأطفال');
+                      else if (ch.id === 'sports') loadTvYouTube('القناة الرياضية السعودية ملخصات أهداف');
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                      tvChannel === ch.id ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                     }`}
                   >
-                    {ch === 'news' ? 'الأخبار والانتقالات' : ch === 'analysis' ? 'تحليل مستواك' : 'جدول الدوري'}
+                    {ch.label}
                   </button>
                 ))}
                 <button
+                  type="button"
                   onClick={() => setTvOpen(false)}
-                  className="mr-2 px-3 py-1 rounded bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-bold"
+                  className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold"
                 >
-                  إغلاق التلفاز
+                  إغلاق
                 </button>
               </div>
             </div>
 
-            <div className="p-6 max-h-[65vh] overflow-y-auto space-y-4">
+            <div className="p-4 sm:p-5 max-h-[70vh] overflow-y-auto space-y-4">
+              {(tvChannel === 'youtube' || tvChannel === 'hodhod' || tvChannel === 'majid' || tvChannel === 'sports') && (
+                <div className="space-y-3">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (tvYtQuery.trim()) loadTvYouTube(tvYtQuery.trim());
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={tvYtQuery}
+                      onChange={(e) => setTvYtQuery(e.target.value)}
+                      placeholder="ابحث في يوتيوب التلفزيون (أفلام كرتون، أهداف، غانم)..."
+                      className="flex-1 px-3 py-2 rounded-xl bg-black border border-slate-700 text-xs text-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={tvYtLoading}
+                      className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold"
+                    >
+                      {tvYtLoading ? '...' : 'بحث'}
+                    </button>
+                  </form>
+
+                  {tvLocalVideoSrc && (
+                    <video
+                      src={tvLocalVideoSrc}
+                      controls
+                      autoPlay
+                      playsInline
+                      className="w-full rounded-xl max-h-64 bg-black border border-white/15"
+                    />
+                  )}
+
+                  {tvYtEmbedId && !tvLocalVideoSrc && (
+                    <iframe
+                      src={`https://www.youtube.com/embed/${tvYtEmbedId}?autoplay=1`}
+                      title="Smart TV Player"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      className="w-full h-60 rounded-xl bg-black border border-white/15"
+                    />
+                  )}
+
+                  {tvChannel === 'youtube' && (
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-extrabold text-amber-300">🎬 حلقات غانم بوريال</div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {[
+                          { title: 'غانم بوريال — الحلقة 8', src: '/videos/ghanim-ep08.mp4' },
+                          { title: 'غانم بوريال — الحلقة 9', src: '/videos/ghanim-ep09.mp4' },
+                          { title: 'غانم بوريال — الحلقة 10', src: '/videos/ghanim-ep10.mp4' },
+                          { title: 'غانم بوريال — الحلقة 11', src: '/videos/ghanim-ep11.mp4' },
+                          { title: 'غانم بوريال — الحلقة 12', src: '/videos/ghanim-ep12.mp4' },
+                        ].map((ep) => (
+                          <button
+                            key={ep.src}
+                            type="button"
+                            onClick={() => {
+                              setTvYtEmbedId(null);
+                              setTvLocalVideoSrc(ep.src);
+                            }}
+                            className="p-2 rounded-xl bg-slate-900 border border-slate-700 hover:border-red-500 text-right text-[11px] font-bold text-white"
+                          >
+                            ▶ {ep.title}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {tvYtVideos.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {tvYtVideos.map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => {
+                            setTvLocalVideoSrc(null);
+                            setTvYtEmbedId(v.videoId);
+                          }}
+                          className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500 text-right"
+                        >
+                          <img
+                            src={`https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`}
+                            alt={v.title}
+                            className="w-24 aspect-video rounded-lg object-cover shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-white line-clamp-2">{v.title}</div>
+                            <div className="text-[9px] text-slate-400 mt-0.5">{v.channel}</div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               {tvChannel === 'news' && (
                 <div className="space-y-3">
                   <h3 className="text-lg font-bold text-white">نشرة الأخبار الرياضية العاجلة</h3>
