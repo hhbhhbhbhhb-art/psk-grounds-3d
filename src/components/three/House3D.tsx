@@ -22,6 +22,8 @@ import {
   VirtualJoystick,
 } from '../DeviceControlSelector';
 import { soundFX } from '../../utils/audio';
+import { PhoneArcadeGames } from '../PhoneArcadeAndMaker';
+import { getTotalWeeklyIncomeBreakdown } from '../../engine/careerLogic';
 
 export interface HouseVisitorConfig {
   ownerAccountId?: string;
@@ -310,7 +312,13 @@ export default function House3D({
   const [gameRoomToast, setGameRoomToast] = useState<string | null>(null);
   const [sleepStage, setSleepStage] = useState<'none' | 'lying' | 'blackout'>('none');
   const [furnitureEditOpen, setFurnitureEditOpen] = useState(false);
-  const [tvChannel, setTvChannel] = useState<'news' | 'analysis' | 'standings' | 'hodhod' | 'majid' | 'sports' | 'youtube' | 'netflix'>('youtube');
+  const [closetOpen, setClosetOpen] = useState(false);
+  const [pcOpen, setPcOpen] = useState(false);
+  const [carriedChildId, setCarriedChildId] = useState<string | null>(null);
+  const carriedChildIdRef = useRef<string | null>(null);
+  carriedChildIdRef.current = carriedChildId;
+  const [tvChannel, setTvChannel] = useState<'news' | 'analysis' | 'standings' | 'hodhod' | 'majid' | 'sports' | 'youtube' | 'netflix' | 'stctv' | 'playstation'>('youtube');
+  const [activePsModel, setActivePsModel] = useState<string>('ps5');
   const [tvYtVideos, setTvYtVideos] = useState<Array<{ id: string; videoId: string; title: string; channel: string; published: string }>>([]);
   const [tvYtEmbedId, setTvYtEmbedId] = useState<string | null>(null);
   const [tvLocalVideoSrc, setTvLocalVideoSrc] = useState<string | null>(null);
@@ -719,8 +727,10 @@ export default function House3D({
       scene.add(frame, art);
     });
 
+    const deletedBase = new Set(curCareer.deletedBaseFurniture ?? []);
     // Living Room Sofa
     const sofaGroup = new THREE.Group();
+    sofaGroup.visible = !deletedBase.has('base_sofa');
     const sofaMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.78 });
     const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(isStandalone ? 4.8 : 4.2, 0.55, 1.35), sofaMat);
     sofaBase.position.y = 0.28;
@@ -738,6 +748,7 @@ export default function House3D({
     // Side Lounge Armchairs
     [-3.1, 3.1].forEach((ax) => {
       const chair = new THREE.Group();
+      chair.visible = !deletedBase.has('base_armchairs');
       const cBase = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.5, 1.05), sofaMat);
       cBase.position.y = 0.25;
       cBase.castShadow = true;
@@ -755,6 +766,7 @@ export default function House3D({
     );
     tableTop.position.set(0, 0.45, 0.15);
     tableTop.castShadow = true;
+    tableTop.visible = !deletedBase.has('base_coffee_table');
     scene.add(tableTop);
 
     const phoneGroup = new THREE.Group();
@@ -820,6 +832,7 @@ export default function House3D({
     // --- 3D FAMILY DINING TABLE & KITCHENETTE WING ---
     const diningPos = new THREE.Vector3(-roomW * 0.27, 0, roomD * 0.25);
     const diningGroup = new THREE.Group();
+    diningGroup.visible = !deletedBase.has('base_dining');
     diningGroup.position.copy(diningPos);
     const dWoodMat = new THREE.MeshStandardMaterial({ color: '#57361a', roughness: 0.45 });
     const dTableTop = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.1, 1.7), dWoodMat);
@@ -1352,6 +1365,7 @@ export default function House3D({
       );
       wardrobe.position.set(-2.2, 1.2, 0.2);
       wardrobe.castShadow = true;
+      wardrobe.visible = !deletedBase.has('base_wardrobe');
       [-1.7, 1.7].forEach((nx) => {
         const nightstand = new THREE.Mesh(
           new THREE.BoxGeometry(0.55, 0.52, 0.5),
@@ -1663,11 +1677,83 @@ export default function House3D({
 
     const playerRig = createPlayerModel({
       appearance: curCareer.profile.appearance,
-      primaryColor: '#0f172a',
+      primaryColor: curCareer.equippedOutfitColor || '#0f172a',
       secondaryColor: '#334155',
       jerseyNumber: curCareer.contract.jerseyNumber,
       heightCm: curCareer.profile.heightCm,
       maxAniso,
+    });
+    if (curCareer.equippedWatch) {
+      const watchBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.085, 0.09, 10),
+        new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.85, roughness: 0.2 })
+      );
+      watchBand.position.set(0, -0.34, 0);
+      playerRig.rightArm.add(watchBand);
+    }
+
+    // Render Custom Purchased Furniture & Gaming PC Setup (Desk + Chair + Monitor)
+    (curCareer.houseFurniture ?? []).forEach((item) => {
+      const fg = new THREE.Group();
+      fg.position.set(item.x, 0, item.z);
+      fg.rotation.y = item.rotY;
+      if (item.kind === 'gaming_pc_setup' || item.kind === 'gaming_desk') {
+        const deskTop = new THREE.Mesh(
+          new THREE.BoxGeometry(1.7, 0.08, 0.85),
+          new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.3 })
+        );
+        deskTop.position.y = 0.76;
+        const mon = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95, 0.52, 0.06),
+          new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 0.9 })
+        );
+        mon.position.set(0, 1.15, -0.22);
+        const tower = new THREE.Mesh(
+          new THREE.BoxGeometry(0.26, 0.52, 0.45),
+          new THREE.MeshStandardMaterial({ color: '#1e293b', emissive: '#a855f7', emissiveIntensity: 0.5 })
+        );
+        tower.position.set(0.62, 1.04, -0.1);
+        const chairSeat = new THREE.Mesh(
+          new THREE.BoxGeometry(0.56, 0.1, 0.56),
+          new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.5 })
+        );
+        chairSeat.position.set(0, 0.46, 0.68);
+        const chairBack = new THREE.Mesh(
+          new THREE.BoxGeometry(0.54, 0.72, 0.1),
+          new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.5 })
+        );
+        chairBack.position.set(0, 0.85, 0.94);
+        fg.add(deskTop, mon, tower, chairSeat, chairBack);
+      } else if (item.kind === 'sofa_lux') {
+        const s = new THREE.Mesh(
+          new THREE.BoxGeometry(2.8, 0.65, 1.05),
+          new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.7 })
+        );
+        s.position.y = 0.32;
+        fg.add(s);
+      } else if (item.kind === 'extra_tv') {
+        const tv = new THREE.Mesh(
+          new THREE.BoxGeometry(1.9, 1.05, 0.12),
+          new THREE.MeshStandardMaterial({ color: '#0284c7', emissive: '#0369a1', emissiveIntensity: 0.6 })
+        );
+        tv.position.y = 1.25;
+        fg.add(tv);
+      } else if (item.kind === 'rug_persian') {
+        const rug = new THREE.Mesh(
+          new THREE.BoxGeometry(3.2, 0.03, 2.2),
+          new THREE.MeshStandardMaterial({ color: '#be123c', roughness: 0.95 })
+        );
+        rug.position.y = 0.02;
+        fg.add(rug);
+      } else {
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 0.9, 0.9),
+          new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5 })
+        );
+        box.position.y = 0.45;
+        fg.add(box);
+      }
+      scene.add(fg);
     });
     playerRig.root.position.set(0, 0, 3.2);
     playerRig.root.rotation.y = Math.PI;
@@ -2117,6 +2203,17 @@ export default function House3D({
       }
 
       childActors.forEach((ch) => {
+        if (carriedChildIdRef.current === ch.id) {
+          const rot = playerRig.root.rotation.y;
+          ch.rig.root.position.set(
+            playerRig.root.position.x + Math.sin(rot) * 0.42,
+            playerRig.root.position.y + 0.72,
+            playerRig.root.position.z + Math.cos(rot) * 0.42
+          );
+          ch.rig.root.rotation.y = rot;
+          animatePlayerRig(ch.rig, 0, elapsed, ch.animSeed);
+          return;
+        }
         if (ch.mode === 'grounded') {
           const ownRoom = ch.gender === 'boy' ? boysRoomPos : girlsRoomPos;
           ch.target.set(ownRoom.x, kidsBaseY, ownRoom.z + 0.25);
@@ -2825,6 +2922,24 @@ export default function House3D({
           {!isVisitor && onUpdateCareer && (
             <button
               type="button"
+              onClick={() => setClosetOpen(true)}
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-pink-600/85 hover:bg-pink-500 text-white text-xs font-bold whitespace-nowrap"
+            >
+              👔 فتح الدولاب
+            </button>
+          )}
+          {!isVisitor && (career.electronicsOwned ?? []).includes('gaming_pc') && (
+            <button
+              type="button"
+              onClick={() => setPcOpen(true)}
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-sky-600/85 hover:bg-sky-500 text-white text-xs font-bold whitespace-nowrap"
+            >
+              💻 تشغيل البيسي
+            </button>
+          )}
+          {!isVisitor && onUpdateCareer && (
+            <button
+              type="button"
               onClick={() => setFurnitureEditOpen((v) => !v)}
               className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
                 furnitureEditOpen ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
@@ -3146,6 +3261,27 @@ export default function House3D({
                   {groundedChildIds.includes(selectedChild.id)
                     ? `🔓 فك الحبس عن ${selectedChild.name}`
                     : `🔒 حبسه في غرفته`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (carriedChildId === selectedChild.id) {
+                      setCarriedChildId(null);
+                      showToast(`⬇️ أنزلت ${selectedChild.name}.`);
+                    } else {
+                      setCarriedChildId(selectedChild.id);
+                      showToast(`🤱 شلت ${selectedChild.name} وهو معك الآن أينما مشيت!`);
+                    }
+                  }}
+                  className={`w-full py-1.5 rounded-lg text-[10px] font-extrabold ${
+                    carriedChildId === selectedChild.id
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-sky-900/60 hover:bg-sky-800 border border-sky-500/40 text-sky-200'
+                  }`}
+                >
+                  {carriedChildId === selectedChild.id
+                    ? `⬇️ إنزال ${selectedChild.name}`
+                    : `🤱 شيل ${selectedChild.name} وأخذه معي`}
                 </button>
               </div>
             )}
@@ -3522,6 +3658,7 @@ export default function House3D({
                   [
                     { id: 'youtube', label: '▶️ يوتيوب' },
                     { id: 'netflix', label: '🎬 نتفليكس' },
+                    { id: 'stctv', label: '📺 STC TV' },
                     { id: 'hodhod', label: '🐤 هدهد' },
                     { id: 'majid', label: '🌟 ماجد' },
                     { id: 'sports', label: '⚽ الرياضية' },
@@ -3539,6 +3676,7 @@ export default function House3D({
                       else if (ch.id === 'majid') loadTvYouTube('قناة ماجد للأطفال');
                       else if (ch.id === 'sports') loadTvYouTube('القناة الرياضية السعودية ملخصات أهداف');
                       else if (ch.id === 'netflix') loadTvYouTube('أفلام وثائقية كرة قدم');
+                      else if (ch.id === 'stctv') loadTvYouTube('مسلسل حرب الجزر باور');
                     }}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
                       tvChannel === ch.id ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -3547,6 +3685,25 @@ export default function House3D({
                     {ch.label}
                   </button>
                 ))}
+                {(['ps5', 'ps4', 'ps3', 'ps2', 'ps1'] as const)
+                  .filter((ps) => (career.electronicsOwned ?? []).includes(ps))
+                  .map((ps) => (
+                    <button
+                      key={ps}
+                      type="button"
+                      onClick={() => {
+                        setActivePsModel(ps);
+                        setTvChannel('playstation');
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                        tvChannel === 'playstation' && activePsModel === ps
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-indigo-950/70 border border-indigo-500/40 text-indigo-200'
+                      }`}
+                    >
+                      🎮 {ps.toUpperCase()}
+                    </button>
+                  ))}
                 <button
                   type="button"
                   onClick={() => setTvOpen(false)}
@@ -3558,7 +3715,46 @@ export default function House3D({
             </div>
 
             <div className="p-4 sm:p-5 max-h-[70vh] overflow-y-auto space-y-4">
-              {(tvChannel === 'youtube' || tvChannel === 'netflix' || tvChannel === 'hodhod' || tvChannel === 'majid' || tvChannel === 'sports') && (
+              {tvChannel === 'playstation' && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-indigo-950/40 border border-indigo-500/40 flex items-center justify-between text-xs">
+                    <span className="font-extrabold text-indigo-200">
+                      🎮 جهاز {activePsModel.toUpperCase()} متصل بالتلفزيون — العب FC / FIFA مباشرة!
+                    </span>
+                  </div>
+                  <PhoneArcadeGames
+                    highScore={career.phoneState?.miniGameHighScore ?? 0}
+                    onNewHighScore={(s) =>
+                      onUpdateCareer?.((prev) => ({
+                        ...prev,
+                        phoneState: {
+                          ...(prev.phoneState ?? { installedApps: ['dialer', 'whatsapp'] }),
+                          miniGameHighScore: Math.max(s, prev.phoneState?.miniGameHighScore ?? 0),
+                        },
+                      }))
+                    }
+                  />
+                </div>
+              )}
+              {tvChannel === 'stctv' && (
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: '🏝️ حرب الجزر - باور (مجاني)', q: 'مسلسل حرب الجزر باور' },
+                    { label: '🎬 مسلسلات STC TV المجانية', q: 'مسلسلات عربية مجانية' },
+                    { label: '⚽ وثائقيات رياضية', q: 'وثائقي كرة قدم' },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => loadTvYouTube(item.q)}
+                      className="px-2.5 py-1 rounded-lg bg-purple-600/30 border border-purple-400/40 text-purple-200 text-[11px] font-bold"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {(tvChannel === 'youtube' || tvChannel === 'netflix' || tvChannel === 'stctv' || tvChannel === 'hodhod' || tvChannel === 'majid' || tvChannel === 'sports') && (
                 <div className="space-y-3">
                   <form
                     onSubmit={(e) => {
@@ -3846,11 +4042,11 @@ export default function House3D({
         </div>
       )}
 
-      {/* Furniture Arrangement Mode */}
+      {/* Furniture Arrangement Mode (Add/Spawn Center, Move, Rotate, Delete ANY Base or Purchased Item) */}
       {furnitureEditOpen && onUpdateCareer && (
-        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:w-96 z-[55] bg-[#0b1320]/95 border-2 border-amber-500/50 rounded-2xl p-4 space-y-3 shadow-2xl">
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:w-[420px] z-[55] bg-[#0b1320]/95 border-2 border-amber-500/50 rounded-2xl p-4 space-y-3 shadow-2xl max-h-[75vh] overflow-y-auto">
           <div className="flex items-center justify-between">
-            <div className="text-xs font-extrabold text-amber-300">🪑 وضع ترتيب وتعديل أثاث المنزل</div>
+            <div className="text-xs font-extrabold text-amber-300">🪑 ترتيب وحذف وإضافة أثاث المنزل</div>
             <button
               type="button"
               onClick={() => setFurnitureEditOpen(false)}
@@ -3859,26 +4055,110 @@ export default function House3D({
               تم
             </button>
           </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold text-rose-300">حذف أو إرجاع الأثاث الأساسي في البيت:</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {[
+                { id: 'base_sofa', label: '🛋️ الكنب الأساسي' },
+                { id: 'base_armchairs', label: '🪑 كراسي الصالة' },
+                { id: 'base_coffee_table', label: '🪵 طاولة القهوة' },
+                { id: 'base_dining', label: '🍽️ طاولة الطعام' },
+                { id: 'base_wardrobe', label: '👔 الدولاب' },
+              ].map((bf) => {
+                const deleted = (career.deletedBaseFurniture ?? []).includes(bf.id);
+                return (
+                  <button
+                    key={bf.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateCareer((prev) => {
+                        const cur = prev.deletedBaseFurniture ?? [];
+                        return {
+                          ...prev,
+                          deletedBaseFurniture: cur.includes(bf.id)
+                            ? cur.filter((x) => x !== bf.id)
+                            : [...cur, bf.id],
+                        };
+                      })
+                    }
+                    className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border ${
+                      deleted
+                        ? 'bg-emerald-900/40 border-emerald-500/40 text-emerald-300'
+                        : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                    }`}
+                  >
+                    {deleted ? `↩️ إرجاع ${bf.label}` : `🗑️ حذف ${bf.label}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold text-sky-300">إضافة قطعة سريعة في منتصف البيت (0, 0):</div>
+            <div className="flex flex-wrap gap-1">
+              {[
+                { kind: 'sofa_lux', name: 'كنب صالة' },
+                { kind: 'rug_persian', name: 'سجادة فاخرة' },
+                { kind: 'gaming_desk', name: 'طاولة ألعاب' },
+              ].map((q) => (
+                <button
+                  key={q.kind}
+                  type="button"
+                  onClick={() =>
+                    onUpdateCareer((prev) => ({
+                      ...prev,
+                      houseFurniture: [
+                        ...(prev.houseFurniture ?? []),
+                        { id: `furn_${Date.now()}`, kind: q.kind, name: q.name, x: 0, z: 0, rotY: 0 },
+                      ],
+                    }))
+                  }
+                  className="px-2 py-1 rounded bg-sky-600/25 border border-sky-500/40 text-sky-200 text-[10px] font-bold"
+                >
+                  + وضع {q.name} بالمنتصف
+                </button>
+              ))}
+            </div>
+          </div>
+
           {(career.houseFurniture ?? []).length === 0 ? (
             <div className="text-xs text-slate-400">
-              لم تشترِ أثاثاً إضافياً بعد. تفضل بزيارة متجر الإلكترونيات والأثاث في الساحة!
+              لم تضع أثاثاً مخصصاً بعد. اشترِ من معرض الأثاث أو أضف قطعة أعلاه!
             </div>
           ) : (
-            <div className="space-y-2 max-h-52 overflow-y-auto">
+            <div className="space-y-2">
               {(career.houseFurniture ?? []).map((item) => (
                 <div key={item.id} className="p-2.5 rounded-xl bg-[#080d14] border border-slate-800 space-y-1.5">
-                  <div className="flex justify-between text-xs font-bold text-white">
+                  <div className="flex justify-between items-center text-xs font-bold text-white">
                     <span>{item.name}</span>
-                    <span className="text-sky-400 font-mono-num">
-                      X:{item.x.toFixed(1)} · Z:{item.z.toFixed(1)}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sky-400 font-mono-num text-[10px]">
+                        X:{item.x.toFixed(1)} Z:{item.z.toFixed(1)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateCareer((prev) => ({
+                            ...prev,
+                            houseFurniture: (prev.houseFurniture ?? []).filter((f) => f.id !== item.id),
+                          }))
+                        }
+                        className="px-1.5 py-0.5 rounded bg-rose-600/80 text-white text-[10px]"
+                      >
+                        🗑️ حذف
+                      </button>
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {[
-                      { label: 'يمين →', dx: 1, dz: 0 },
-                      { label: '← يسار', dx: -1, dz: 0 },
-                      { label: 'أمام ↑', dx: 0, dz: -1 },
-                      { label: 'خلف ↓', dx: 0, dz: 1 },
+                      { label: 'يمين →', dx: 1, dz: 0, dr: 0 },
+                      { label: '← يسار', dx: -1, dz: 0, dr: 0 },
+                      { label: 'أمام ↑', dx: 0, dz: -1, dr: 0 },
+                      { label: 'خلف ↓', dx: 0, dz: 1, dr: 0 },
+                      { label: '↻ تدوير', dx: 0, dz: 0, dr: Math.PI / 4 },
+                      { label: '🎯 للمنتصف', dx: 99, dz: 99, dr: 0 },
                     ].map((btn) => (
                       <button
                         key={btn.label}
@@ -3888,7 +4168,12 @@ export default function House3D({
                             ...prev,
                             houseFurniture: (prev.houseFurniture ?? []).map((f) =>
                               f.id === item.id
-                                ? { ...f, x: Math.max(-10, Math.min(10, f.x + btn.dx)), z: Math.max(-10, Math.min(10, f.z + btn.dz)) }
+                                ? {
+                                    ...f,
+                                    x: btn.dx === 99 ? 0 : Math.max(-10, Math.min(10, f.x + btn.dx)),
+                                    z: btn.dz === 99 ? 0 : Math.max(-10, Math.min(10, f.z + btn.dz)),
+                                    rotY: f.rotY + btn.dr,
+                                  }
                                 : f
                             ),
                           }))
@@ -3905,6 +4190,164 @@ export default function House3D({
           )}
         </div>
       )}
+
+      {/* Wardrobe / Closet Dressing Screen (Player in Center, Bought Clothes on Left & Right) */}
+      {closetOpen && onUpdateCareer && (
+        <div className="fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-3xl bg-[#0b1320] border-2 border-pink-500/50 rounded-2xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-pink-300">👔 دولاب الملابس — اختر إطلالتك</h3>
+              <button
+                type="button"
+                onClick={() => setClosetOpen(false)}
+                className="px-3 py-1 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold"
+              >
+                إغلاق
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-3 items-center">
+              {/* Left Rack */}
+              <div className="space-y-2 max-h-72 overflow-y-auto">
+                {(career.wardrobe ?? []).filter((_, idx) => idx % 2 === 0).map((cl) => (
+                  <button
+                    key={cl.id}
+                    type="button"
+                    onClick={() => {
+                      onUpdateCareer((prev) => ({
+                        ...prev,
+                        equippedOutfitColor: cl.color,
+                        equippedOutfitName: cl.name,
+                      }));
+                      soundFX.playChime();
+                      showToast(`👔 ارتديت ${cl.name}!`);
+                    }}
+                    className={`w-full p-2.5 rounded-xl border text-right text-xs ${
+                      career.equippedOutfitName === cl.name
+                        ? 'bg-pink-600/30 border-pink-400 text-white'
+                        : 'bg-[#080d14] border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    <span className="inline-block w-3 h-3 rounded-full ml-1.5 border border-white/40" style={{ backgroundColor: cl.color }} />
+                    {cl.name}
+                  </button>
+                ))}
+              </div>
+
+              {/* Center Player Avatar Display */}
+              <div className="p-4 rounded-2xl bg-gradient-to-b from-slate-900 to-[#080d14] border border-pink-500/30 text-center space-y-2">
+                <div
+                  className="mx-auto w-20 h-28 rounded-2xl border-2 border-white/25 flex flex-col items-center justify-center shadow-inner"
+                  style={{ backgroundColor: career.equippedOutfitColor || '#0f172a' }}
+                >
+                  <div className="text-2xl">🧑</div>
+                  <div className="text-[10px] font-extrabold text-white mt-1">
+                    {career.profile.fullName}
+                  </div>
+                </div>
+                <div className="text-xs font-bold text-pink-200">
+                  {career.equippedOutfitName ?? 'الزي الافتراضي'}
+                </div>
+                {(career.electronicsOwned ?? []).includes('smartwatch') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateCareer((prev) => ({ ...prev, equippedWatch: !prev.equippedWatch }))
+                    }
+                    className={`w-full py-1.5 rounded-lg text-[10px] font-extrabold ${
+                      career.equippedWatch ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-amber-300'
+                    }`}
+                  >
+                    {career.equippedWatch ? '⌚ تلبس الساعة الذكية ✓' : '⌚ ارتداء الساعة الذكية'}
+                  </button>
+                )}
+              </div>
+
+              {/* Right Rack */}
+              <div className="space-y-2 max-h-72 overflow-y-auto">
+                {(career.wardrobe ?? []).filter((_, idx) => idx % 2 === 1).map((cl) => (
+                  <button
+                    key={cl.id}
+                    type="button"
+                    onClick={() => {
+                      onUpdateCareer((prev) => ({
+                        ...prev,
+                        equippedOutfitColor: cl.color,
+                        equippedOutfitName: cl.name,
+                      }));
+                      soundFX.playChime();
+                      showToast(`👔 ارتديت ${cl.name}!`);
+                    }}
+                    className={`w-full p-2.5 rounded-xl border text-right text-xs ${
+                      career.equippedOutfitName === cl.name
+                        ? 'bg-pink-600/30 border-pink-400 text-white'
+                        : 'bg-[#080d14] border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    <span className="inline-block w-3 h-3 rounded-full ml-1.5 border border-white/40" style={{ backgroundColor: cl.color }} />
+                    {cl.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {(career.wardrobe ?? []).length === 0 && (
+              <div className="text-center text-xs text-slate-400">
+                دولابك فارغ حالياً! اذهب لمتجر الملابس في الساحة المفتوحة لشراء ملابس جديدة.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Gaming PC Work & Management Modal */}
+      {pcOpen && (
+        <div className="fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#0b1320] border-2 border-sky-500/50 rounded-2xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-sky-300">💻 جهاز البيسي الاحترافي (طاولة + كرسي + شاشة)</h3>
+              <button
+                type="button"
+                onClick={() => setPcOpen(false)}
+                className="px-3 py-1 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold"
+              >
+                إغلاق
+              </button>
+            </div>
+            <div className="p-3.5 rounded-xl bg-[#080d14] border border-slate-800 space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-400">الدخل العام الأسبوعي:</span>
+                <strong className="text-emerald-400 font-mono-num">
+                  +${getTotalWeeklyIncomeBreakdown(career).total.toLocaleString()}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">الأندية المملوكة:</span>
+                <strong className="text-amber-300">{career.ownedClubs?.length ?? (career.clubOwnership ? 1 : 0)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">الاستثمارات في الشركات:</span>
+                <strong className="text-sky-300">{career.companyInvestments?.length ?? 0}</strong>
+              </div>
+            </div>
+            {onUpdateCareer && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateCareer((prev) => ({
+                    ...prev,
+                    bankBalance: prev.bankBalance + 3500,
+                    fame: Math.min(100, prev.fame + 1),
+                  }));
+                  soundFX.playChime();
+                  showToast('💻 أنهيت جلسة عمل وبث مباشر على البيسي! +$3,500');
+                }}
+                className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold"
+              >
+                💼 العمل وإدارة المشاريع الآن (+$3,500)
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -3917,5 +4360,9 @@ function curCareerRefresherKey(career: CareerState): string {
     career.family.maritalStatus,
     career.family.children.map((c) => `${c.id}:${c.age}`).join(','),
     career.trophies.length,
+    (career.houseFurniture ?? []).map((f) => `${f.id}:${f.x}:${f.z}:${f.rotY}`).join(','),
+    (career.deletedBaseFurniture ?? []).join(','),
+    career.equippedOutfitColor ?? '',
+    career.equippedWatch ? '1' : '0',
   ].join('|');
 }

@@ -28,7 +28,9 @@ export type EnterableShopKind =
   | 'grocery'
   | 'restaurant'
   | 'market'
-  | 'electronics_store';
+  | 'electronics_store'
+  | 'furniture_store'
+  | 'clothing_store';
 
 interface Shop3DProps {
   shopKind: EnterableShopKind;
@@ -90,10 +92,22 @@ const SHOP_META: Record<
     floorColor: '#eef2ff',
   },
   electronics_store: {
-    title: '💻 متجر الإلكترونيات والأثاث والملابس',
+    title: '💻 متجر الأجهزة الإلكترونية',
     accent: '#38bdf8',
     wallColor: '#0f172a',
     floorColor: '#f1f5f9',
+  },
+  furniture_store: {
+    title: '🛋️ معرض الأثاث والديكور والأسرة',
+    accent: '#f59e0b',
+    wallColor: '#292524',
+    floorColor: '#fef3c7',
+  },
+  clothing_store: {
+    title: '👔 متجر الأزياء والملابس الفاخرة',
+    accent: '#ec4899',
+    wallColor: '#1e1b4b',
+    floorColor: '#fdf2f8',
   },
 };
 
@@ -705,36 +719,88 @@ export default function Shop3D({
           </div>
         )}
 
-        {(shopKind === 'electronics_store' || shopKind === 'market') && onUpdateCareer && (
+        {(shopKind === 'electronics_store' || shopKind === 'furniture_store' || shopKind === 'clothing_store' || shopKind === 'market') && onUpdateCareer && (
           <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
             {shopKind === 'electronics_store' && (
               <>
-                <div className="text-xs font-extrabold text-sky-300">🎮 الأجهزة الإلكترونية والأثاث (سوني 5/4/3/2/1، PC، لابتوب، أيباد، ساعات، شاشات، أثاث)</div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-sky-300">
+                    🎮 الأجهزة الإلكترونية (سوني 5/4/3/2/1، PC بطاولة وكرسي، لابتوب، أيباد، ساعة، شاشات)
+                  </div>
+                  {(career.electronicsOwned ?? []).includes('smartwatch') && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateCareer((prev) => ({ ...prev, equippedWatch: !prev.equippedWatch }))
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold ${
+                        career.equippedWatch ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-amber-300'
+                      }`}
+                    >
+                      {career.equippedWatch ? '⌚ تلبس الساعة الآن ✓' : '⌚ البس الساعة الذكية'}
+                    </button>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {ELECTRONICS_AND_FURNITURE_CATALOG.map((item) => {
+                  {ELECTRONICS_AND_FURNITURE_CATALOG.filter((i) => i.category !== 'furniture').map((item) => {
                     const owned = (career.electronicsOwned ?? []).includes(item.id);
-                    const isFurn = item.category === 'furniture' || item.category === 'tv';
+                    const isTv = item.category === 'tv';
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        disabled={(!isFurn && owned) || career.bankBalance < item.price}
+                        disabled={(!isTv && owned) || career.bankBalance < item.price}
                         onClick={() => {
                           onUpdateCareer((prev) =>
-                            buyElectronicOrFurniture(prev, item.id, item.name, item.price, isFurn)
+                            buyElectronicOrFurniture(prev, item.id, item.name, item.price, isTv)
                           );
                           soundFX.playChime();
-                          showToast(`✨ تم شراء ${item.name}!`);
+                          showToast(
+                            item.id.startsWith('ps')
+                              ? `🎮 تم شراء ${item.name} وتوصيله بتلفزيون البيت!`
+                              : item.id === 'smartwatch'
+                                ? `⌚ تم شراء وارتداء ${item.name}!`
+                                : `✨ تم شراء ${item.name}!`
+                          );
                         }}
                         className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-sky-400 text-right text-white disabled:opacity-50"
                       >
                         <div className="text-[11px] font-extrabold">{item.name}</div>
+                        <div className="text-[10px] text-slate-400">{item.desc}</div>
                         <div className="text-[10px] font-mono-num font-bold text-amber-300 mt-1">
-                          {!isFurn && owned ? 'مملوك ✓' : `$${item.price.toLocaleString()}`}
+                          {!isTv && owned ? 'مملوك ✓' : `$${item.price.toLocaleString()}`}
                         </div>
                       </button>
                     );
                   })}
+                </div>
+              </>
+            )}
+
+            {shopKind === 'furniture_store' && (
+              <>
+                <div className="text-xs font-extrabold text-amber-300">🛋️ أثاث المنزل والديكور (يوضع في منتصف البيت لترتيبه)</div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {ELECTRONICS_AND_FURNITURE_CATALOG.filter((i) => i.category === 'furniture' || i.category === 'tv').map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={career.bankBalance < item.price}
+                      onClick={() => {
+                        onUpdateCareer((prev) =>
+                          buyElectronicOrFurniture(prev, item.id, item.name, item.price, true)
+                        );
+                        soundFX.playChime();
+                        showToast(`🛋️ تم شراء ${item.name} ووضعه في بيتك!`);
+                      }}
+                      className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-amber-400 text-right text-white disabled:opacity-50"
+                    >
+                      <div className="text-[11px] font-extrabold">{item.name}</div>
+                      <div className="text-[10px] font-mono-num font-bold text-amber-300 mt-1">
+                        ${item.price.toLocaleString()}
+                      </div>
+                    </button>
+                  ))}
                 </div>
 
                 <div className="text-xs font-extrabold text-emerald-300 pt-1">🛏️ ترقية السرير (راحة أكثر واستيقاظ مبكر)</div>
@@ -764,30 +830,37 @@ export default function Shop3D({
               </>
             )}
 
-            <div className="text-xs font-extrabold text-pink-300 pt-1">👔 ملابس فاخرة لك ولعائلتك</div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {CLOTHING_CATALOG.map((cl) => {
-                const owned = (career.wardrobe ?? []).some((w) => w.id === cl.id);
-                return (
-                  <button
-                    key={cl.id}
-                    type="button"
-                    disabled={owned || career.bankBalance < cl.price}
-                    onClick={() => {
-                      onUpdateCareer((prev) => buyClothingItem(prev, cl));
-                      soundFX.playChime();
-                      showToast(`👔 تم شراء ${cl.name}!`);
-                    }}
-                    className="p-2 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-pink-400 text-right text-white disabled:opacity-50"
-                  >
-                    <div className="text-[11px] font-extrabold">{cl.name}</div>
-                    <div className="text-[10px] font-mono-num font-bold text-amber-300">
-                      {owned ? 'في الخزانة ✓' : `$${cl.price.toLocaleString()}`}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            {(shopKind === 'clothing_store' || shopKind === 'market') && (
+              <>
+                <div className="text-xs font-extrabold text-pink-300 pt-1">👔 ملابس فاخرة لك ولعائلتك ({CLOTHING_CATALOG.length} موديل)</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {CLOTHING_CATALOG.map((cl) => {
+                    const owned = (career.wardrobe ?? []).some((w) => w.id === cl.id || w.name === cl.name);
+                    return (
+                      <button
+                        key={cl.id}
+                        type="button"
+                        disabled={owned || career.bankBalance < cl.price}
+                        onClick={() => {
+                          onUpdateCareer((prev) => buyClothingItem(prev, cl));
+                          soundFX.playChime();
+                          showToast(`👔 تم شراء ${cl.name} وإضافته لدولاب غرفتك!`);
+                        }}
+                        className="p-2 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-pink-400 text-right text-white disabled:opacity-50"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-3 h-3 rounded-full shrink-0 border border-white/40" style={{ backgroundColor: cl.color }} />
+                          <span className="text-[11px] font-extrabold">{cl.name}</span>
+                        </div>
+                        <div className="text-[10px] font-mono-num font-bold text-amber-300 mt-1">
+                          {owned ? 'في الدولاب ✓' : `$${cl.price.toLocaleString()}`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         )}
 

@@ -105,6 +105,8 @@ const FUEL_STATION_POS = new THREE.Vector3(42, 0, -14);
 const PHONE_STORE_POS = new THREE.Vector3(-14, 0, 22);
 const TOY_STORE_POS = new THREE.Vector3(14, 0, -24);
 const ELECTRONICS_STORE_POS = new THREE.Vector3(-42, 0, 12);
+const FURNITURE_STORE_POS = new THREE.Vector3(-42, 0, 26);
+const CLOTHING_STORE_POS = new THREE.Vector3(-28, 0, -38);
 const MOSQUE_POS = new THREE.Vector3(42, 0, 14);
 const MOUNTAIN_PEAKS = [
   { x: -78, z: -62, radius: 22, height: 11.5 },
@@ -222,6 +224,8 @@ type NearInteractTarget =
   | { kind: 'phone_store' }
   | { kind: 'toy_store' }
   | { kind: 'electronics_store' }
+  | { kind: 'furniture_store' }
+  | { kind: 'clothing_store' }
   | { kind: 'mosque' }
   | { kind: 'plaza' }
   | { kind: 'pitch' }
@@ -1120,7 +1124,9 @@ export default function Grounds3D({
       { id: 'own_house', label: `منزلك: ${activeHouse.name}`, sub: 'اضغط دخول' },
       { id: 'phone_store_bldg', label: '📱 متجر الجوالات الذكية', sub: 'شراء وترقية الجوال' },
       { id: 'toy_store_bldg', label: '🧸 متجر الألعاب والهدايا', sub: 'ألعاب وهدايا للأبناء' },
-      { id: 'electronics_store_bldg', label: '💻 متجر الإلكترونيات والأثاث', sub: 'سوني 5، PC، لابتوب، أثاث، ملابس' },
+      { id: 'electronics_store_bldg', label: '💻 متجر الأجهزة الإلكترونية', sub: 'سوني 1-5، PC، لابتوب، ساعة' },
+      { id: 'furniture_store_bldg', label: '🛋️ معرض الأثاث والأسرة', sub: 'كنب، طاولات، أسرة، ديكور' },
+      { id: 'clothing_store_bldg', label: '👔 متجر الأزياء والملابس', sub: 'ثياب، بدل، أطقم للعائلة' },
       { id: 'mosque_bldg', label: '🕌 المسجد الكبير', sub: 'أداء الصلوات الخمس' },
       { id: 'dealership_bldg', label: '🚗 معرض السيارات الفاخرة', sub: 'شراء وتعديل السيارات' },
       { id: 'grocery_bldg', label: '🛒 البقالة', sub: 'مشروبات ومقاضي' },
@@ -1451,6 +1457,16 @@ export default function Grounds3D({
     );
     roofConsoleSign.position.set(ELECTRONICS_STORE_POS.x, 5.6, ELECTRONICS_STORE_POS.z);
     scene.add(elecStoreBldg, roofConsoleSign);
+
+    // Furniture Store (-42, 0, 26)
+    const furnStoreBldg = buildShopBuilding(11, 4.6, 8, '#292524', '#f59e0b');
+    furnStoreBldg.position.copy(FURNITURE_STORE_POS);
+    scene.add(furnStoreBldg);
+
+    // Clothing Store (-28, 0, -38)
+    const clothStoreBldg = buildShopBuilding(11, 4.6, 8, '#1e1b4b', '#ec4899');
+    clothStoreBldg.position.copy(CLOTHING_STORE_POS);
+    scene.add(clothStoreBldg);
 
     // Mosque (42, 0, 14) with Dome & Minaret
     const mosqueGroup = new THREE.Group();
@@ -2731,6 +2747,8 @@ export default function Grounds3D({
       projectToBadge('phone_store_bldg', PHONE_STORE_POS.x, 7.6, PHONE_STORE_POS.z);
       projectToBadge('toy_store_bldg', TOY_STORE_POS.x, 7.2, TOY_STORE_POS.z);
       projectToBadge('electronics_store_bldg', ELECTRONICS_STORE_POS.x, 7.2, ELECTRONICS_STORE_POS.z);
+      projectToBadge('furniture_store_bldg', FURNITURE_STORE_POS.x, 7.2, FURNITURE_STORE_POS.z);
+      projectToBadge('clothing_store_bldg', CLOTHING_STORE_POS.x, 7.2, CLOTHING_STORE_POS.z);
       projectToBadge('mosque_bldg', MOSQUE_POS.x, 8.2, MOSQUE_POS.z);
       projectToBadge('dealership_bldg', DEALERSHIP_POS.x, 6.2, DEALERSHIP_POS.z);
       projectToBadge('grocery_bldg', GROCERY_POS.x, 5.8, GROCERY_POS.z);
@@ -2782,6 +2800,10 @@ export default function Grounds3D({
         nextNear = { kind: 'toy_store' };
       } else if (pPos.distanceTo(ELECTRONICS_STORE_POS) < 7.8) {
         nextNear = { kind: 'electronics_store' };
+      } else if (pPos.distanceTo(FURNITURE_STORE_POS) < 7.8) {
+        nextNear = { kind: 'furniture_store' };
+      } else if (pPos.distanceTo(CLOTHING_STORE_POS) < 7.8) {
+        nextNear = { kind: 'clothing_store' };
       } else if (pPos.distanceTo(MOSQUE_POS) < 8.5) {
         nextNear = { kind: 'mosque' };
       } else if (pPos.distanceTo(RESTAURANT_POS) < 7.5) {
@@ -2845,6 +2867,10 @@ export default function Grounds3D({
           setEnteredShop('toy_store');
         } else if (nt.kind === 'electronics_store') {
           setEnteredShop('electronics_store');
+        } else if (nt.kind === 'furniture_store') {
+          setEnteredShop('furniture_store');
+        } else if (nt.kind === 'clothing_store') {
+          setEnteredShop('clothing_store');
         } else if (nt.kind === 'mosque') {
           if (!career.profile.isMuslim) {
             showToast('🕌 هذا المسجد لأداء الصلوات للاعبين المسلمين.');
@@ -4140,8 +4166,12 @@ export default function Grounds3D({
                                         : nearTarget.kind === 'remote_car'
                                           ? `🚗 سيارة ${nearTarget.player.playerName} — اضغط [E] للركوب معه`
                                           : nearTarget.kind === 'electronics_store'
-                                          ? '💻 متجر الإلكترونيات والأثاث — اضغط [E] للدخول'
-                                          : nearTarget.kind === 'mosque'
+                                            ? '💻 متجر الأجهزة الإلكترونية — اضغط [E] للدخول'
+                                            : nearTarget.kind === 'furniture_store'
+                                              ? '🛋️ معرض الأثاث والديكور — اضغط [E] للدخول'
+                                              : nearTarget.kind === 'clothing_store'
+                                                ? '👔 متجر الملابس والأزياء — اضغط [E] للدخول'
+                                                : nearTarget.kind === 'mosque'
                                             ? '🕌 المسجد الكبير — اضغط [E] لأداء الصلاة'
                                             : `🏡 منزل ${nearTarget.player.playerName} (❤️${nearTarget.player.houseLikes ?? 0}) — اضغط [E] للزيارة!`}
           </button>
@@ -4345,7 +4375,21 @@ export default function Grounds3D({
             onClick={() => setEnteredShop('electronics_store')}
             className="px-3 py-1.5 rounded-lg bg-sky-600/25 border border-sky-500/40 text-sky-200 text-xs font-bold flex items-center gap-1"
           >
-            💻 الإلكترونيات والأثاث
+            💻 الأجهزة
+          </button>
+          <button
+            type="button"
+            onClick={() => setEnteredShop('furniture_store')}
+            className="px-3 py-1.5 rounded-lg bg-amber-600/25 border border-amber-500/40 text-amber-200 text-xs font-bold flex items-center gap-1"
+          >
+            🛋️ الأثاث
+          </button>
+          <button
+            type="button"
+            onClick={() => setEnteredShop('clothing_store')}
+            className="px-3 py-1.5 rounded-lg bg-pink-600/25 border border-pink-500/40 text-pink-200 text-xs font-bold flex items-center gap-1"
+          >
+            👔 الملابس
           </button>
           <button
             type="button"
