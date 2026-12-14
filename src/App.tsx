@@ -1430,6 +1430,7 @@ export default function App() {
           <PhoneModal
             career={career}
             token={token}
+            myAccountId={currentAccount.id}
             locationLabel={
               screen === 'house3d'
                 ? 'في البيت 🏡'
