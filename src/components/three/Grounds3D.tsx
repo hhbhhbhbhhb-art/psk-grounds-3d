@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   Car,
@@ -776,6 +776,15 @@ export default function Grounds3D({
   });
   const [carCategoryFilter, setCarCategoryFilter] = useState<'all' | 'eco' | 'family' | 'sport'>('all');
   const [familyInCar, setFamilyInCar] = useState(false);
+  const [familyPickerOpen, setFamilyPickerOpen] = useState(false);
+  const [selectedFamilyKeys, setSelectedFamilyKeys] = useState<string[]>(() => [
+    'spouse',
+    ...career.family.children.map((c) => c.id),
+  ]);
+  const selectedFamilyKeysRef = useRef<string[]>(selectedFamilyKeys);
+  selectedFamilyKeysRef.current = selectedFamilyKeys;
+  const [isSwimmingSea, setIsSwimmingSea] = useState(false);
+  const isSwimmingSeaRef = useRef(false);
 
   // Open-World Dynamic Day/Night, Weather, Race, Districts, Chat & Multiplayer Modals
   const [timeMode, setTimeMode] = useState<'auto' | 'day' | 'sunset' | 'night'>('auto');
@@ -1907,7 +1916,7 @@ export default function Grounds3D({
     scene.add(playerCarMesh);
 
     // Family Companion Mini Figures (follow player when riding together)
-    const familyFollowers: ReturnType<typeof createPlayerModel>[] = [];
+    const familyFollowers: Array<{ key: string; name: string; gender: 'spouse' | 'boy' | 'girl'; rig: ReturnType<typeof createPlayerModel> }> = [];
     if (career.family.maritalStatus === 'married') {
       const spFollow = createPlayerModel({
         appearance: {
@@ -1925,7 +1934,7 @@ export default function Grounds3D({
       });
       spFollow.root.visible = false;
       scene.add(spFollow.root);
-      familyFollowers.push(spFollow);
+      familyFollowers.push({ key: 'spouse', name: career.family.spouseName ?? 'الزوجة', gender: 'spouse', rig: spFollow });
 
       [...career.family.children]
         .sort((a, b) => (a.id.startsWith('adopted_') ? -1 : b.id.startsWith('adopted_') ? 1 : 0))
@@ -1948,7 +1957,7 @@ export default function Grounds3D({
         cFollow.root.scale.setScalar(THREE.MathUtils.clamp(0.48 + ch.age * 0.032, 0.48, 0.9));
         cFollow.root.visible = false;
         scene.add(cFollow.root);
-        familyFollowers.push(cFollow);
+        familyFollowers.push({ key: ch.id, name: ch.name, gender: ch.gender, rig: cFollow });
       });
     }
 
@@ -1964,6 +1973,7 @@ export default function Grounds3D({
         targetZ: number;
         targetRotY: number;
         inVehicle: boolean;
+        familyRigs: ReturnType<typeof createPlayerModel>[];
       }
     >();
 
@@ -2470,7 +2480,16 @@ export default function Grounds3D({
           }
         }
         const mtnGroundY = getMountainHeight(playerRig.root.position.x, playerRig.root.position.z);
-        playerRig.root.position.y = mtnGroundY + playerAirY;
+        const inSea = playerRig.root.position.x > 128.5;
+        if (inSea !== isSwimmingSeaRef.current) {
+          isSwimmingSeaRef.current = inSea;
+          setIsSwimmingSea(inSea);
+          if (inSea) soundFX.playWaterSplash();
+        }
+        playerRig.root.position.y = inSea
+          ? -0.35 + Math.sin(elapsed * 4.2) * 0.06
+          : mtnGroundY + playerAirY;
+        playerRig.root.rotation.x = inSea ? 0.68 : 0;
         if (Math.abs(mx) > 0.08 || Math.abs(mz) > 0.08) {
           const cosY = Math.cos(camYaw);
           const sinY = Math.sin(camYaw);
@@ -2488,7 +2507,7 @@ export default function Grounds3D({
           playerRig.root.position.x = THREE.MathUtils.clamp(
             playerRig.root.position.x + walkVelX * dt,
             -126,
-            126
+            162
           );
           playerRig.root.position.z = THREE.MathUtils.clamp(
             playerRig.root.position.z + walkVelZ * dt,
@@ -2586,15 +2605,18 @@ export default function Grounds3D({
 
       // Family Companion Visibility & Follow Logic
       const showCompanions = familyInCarRef.current && !inVehicleRef.current;
-      familyFollowers.forEach((ff, idx) => {
-        ff.root.visible = showCompanions;
-        if (showCompanions) {
-          const offsetX = -Math.sin(playerRig.root.rotation.y) * (1.4 + idx * 1.1) + (idx === 1 ? 0.65 : -0.45);
-          const offsetZ = -Math.cos(playerRig.root.rotation.y) * (1.4 + idx * 1.1);
-          ff.root.position.x = THREE.MathUtils.damp(ff.root.position.x, playerRig.root.position.x + offsetX, 6, dt);
-          ff.root.position.z = THREE.MathUtils.damp(ff.root.position.z, playerRig.root.position.z + offsetZ, 6, dt);
-          ff.root.rotation.y = playerRig.root.rotation.y;
-          animatePlayerRig(ff, Math.hypot(walkVelX, walkVelZ), elapsed, idx + 2);
+      let visibleIdx = 0;
+      familyFollowers.forEach((ff) => {
+        const picked = showCompanions && selectedFamilyKeysRef.current.includes(ff.key);
+        ff.rig.root.visible = picked;
+        if (picked) {
+          const offsetX = -Math.sin(playerRig.root.rotation.y) * (1.4 + visibleIdx * 1.1) + (visibleIdx % 2 === 1 ? 0.65 : -0.45);
+          const offsetZ = -Math.cos(playerRig.root.rotation.y) * (1.4 + visibleIdx * 1.1);
+          ff.rig.root.position.x = THREE.MathUtils.damp(ff.rig.root.position.x, playerRig.root.position.x + offsetX, 6, dt);
+          ff.rig.root.position.z = THREE.MathUtils.damp(ff.rig.root.position.z, playerRig.root.position.z + offsetZ, 6, dt);
+          ff.rig.root.rotation.y = playerRig.root.rotation.y;
+          animatePlayerRig(ff.rig, Math.hypot(walkVelX, walkVelZ), elapsed, visibleIdx + 2);
+          visibleIdx++;
         }
       });
 
@@ -2671,6 +2693,7 @@ export default function Grounds3D({
             targetZ: rp.z,
             targetRotY: rp.rotY,
             inVehicle: rp.inVehicle,
+            familyRigs: [],
           };
           remoteAvatars.set(rp.accountId, entry);
         }
@@ -2687,6 +2710,40 @@ export default function Grounds3D({
         if (!entry.inVehicle) {
           animatePlayerRig(entry.walkRig, 1.5, elapsed, idx);
         }
+        const comps = rp.familyCompanions ?? [];
+        while (entry.familyRigs.length < comps.length) {
+          const fc = comps[entry.familyRigs.length];
+          const fr = createPlayerModel({
+            appearance: {
+              skinTone: rp.appearance?.skinTone ?? '#d8a074',
+              hairStyle: fc.gender === 'boy' ? 'short' : 'long',
+              hairColor: rp.appearance?.hairColor ?? '#1c1917',
+              facialHair: 'none',
+              bootColor: '#10b981',
+            },
+            primaryColor: fc.gender === 'spouse' ? '#ec4899' : '#38bdf8',
+            secondaryColor: '#f8fafc',
+            jerseyNumber: 7,
+            heightCm: fc.gender === 'spouse' ? 168 : 132,
+            maxAniso,
+          });
+          if (fc.gender !== 'spouse') fr.root.scale.setScalar(0.68);
+          entry.container.add(fr.root);
+          entry.familyRigs.push(fr);
+        }
+        entry.familyRigs.forEach((fr, fi) => {
+          const visible = !entry.inVehicle && fi < comps.length;
+          fr.root.visible = visible;
+          if (visible) {
+            fr.root.position.set(
+              -Math.sin(entry.targetRotY) * (1.3 + fi * 0.95) + (fi % 2 === 0 ? -0.45 : 0.45),
+              0,
+              -Math.cos(entry.targetRotY) * (1.3 + fi * 0.95)
+            );
+            fr.root.rotation.y = entry.targetRotY;
+            animatePlayerRig(fr, 1.2, elapsed, fi + 3);
+          }
+        });
         projectToBadge(
           `rp_${rp.accountId}`,
           entry.container.position.x,
@@ -2982,6 +3039,16 @@ export default function Grounds3D({
           carColorHex:
             activeCarRef.current?.customColorHex ?? activeCarRef.current?.colorHex ?? '#0284c7',
           carName: activeCarRef.current?.name ?? 'سيارة تجربة',
+          familyCompanions: familyInCarRef.current
+            ? [
+                ...(career.family.maritalStatus === 'married' && selectedFamilyKeysRef.current.includes('spouse')
+                  ? [{ name: career.family.spouseName ?? 'الزوجة', gender: 'spouse' as const }]
+                  : []),
+                ...career.family.children
+                  .filter((c) => selectedFamilyKeysRef.current.includes(c.id))
+                  .map((c) => ({ name: c.name, gender: c.gender })),
+              ]
+            : [],
         };
         wsRef.current.send(JSON.stringify(payload));
         void syncGroundsPresenceMirror(career.id, payload);
@@ -3298,7 +3365,7 @@ export default function Grounds3D({
       )}
 
       {/* Projected Screen-Space Name Labels & Chat Speech Bubbles */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" data-bubble-tick={bubbleTick}>
+      <div className="pointer-events-none absolute inset-0 overflow-hidden z-20" data-bubble-tick={bubbleTick}>
         {badgeAnchors.map((b) => {
           const targetPlayer = b.playerAccountId
             ? remotePlayers.find((rp) => rp.accountId === b.playerAccountId) ?? null
@@ -3311,18 +3378,7 @@ export default function Grounds3D({
                 ? speechBubbles[b.playerAccountId]
                 : undefined;
           const activeBubble = rawBubble && rawBubble.expiresAt > nowMs ? rawBubble.text : null;
-          if (b.id === 'self_player' && !activeBubble) {
-            return (
-              <div
-                key={b.id}
-                ref={(el) => {
-                  if (el) badgeDomRefs.current.set(b.id, el);
-                  else badgeDomRefs.current.delete(b.id);
-                }}
-                style={{ opacity: 0, display: 'none' }}
-              />
-            );
-          }
+          const hideSelf = b.id === 'self_player' && !activeBubble;
           return (
             <div
               key={b.id}
@@ -3333,11 +3389,11 @@ export default function Grounds3D({
               style={{ opacity: 0 }}
               onClick={() => targetPlayer && setSelectedRemotePlayer(targetPlayer)}
               className={`absolute top-0 left-0 flex flex-col items-center ${
-                targetPlayer ? 'pointer-events-auto cursor-pointer' : ''
-              }`}
+                hideSelf ? 'invisible' : ''
+              } ${targetPlayer ? 'pointer-events-auto cursor-pointer' : ''}`}
             >
               {activeBubble && (
-                <div className="mb-1 px-2.5 py-1 rounded-xl bg-white text-slate-950 text-[11px] font-extrabold shadow-xl max-w-[190px] truncate border-2 border-emerald-400">
+                <div className="mb-1 px-3 py-1 rounded-xl bg-white text-slate-950 text-xs font-extrabold shadow-xl max-w-[200px] truncate border-2 border-emerald-400">
                   💬 {activeBubble}
                 </div>
               )}
@@ -3355,6 +3411,12 @@ export default function Grounds3D({
           );
         })}
       </div>
+
+      {isSwimmingSea && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-xl bg-sky-600/90 text-white text-xs font-extrabold shadow-lg border border-sky-300/50">
+          🏊 تسبح الآن في شاطئ البحر!
+        </div>
+      )}
 
       {ridingWithAccountId && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40">
@@ -3548,20 +3610,14 @@ export default function Grounds3D({
           {career.family.maritalStatus === 'married' && (
             <button
               type="button"
-              onClick={() => {
-                if (!familyInCar && needsFamilyCar) {
-                  showToast('سيارتك الحالية بمقعدين! يمكنك أخذ عائلتك بشراء سيارة عائلية من المعرض.');
-                }
-                setFamilyInCar((v) => !v);
-                soundFX.playChime();
-              }}
+              onClick={() => setFamilyPickerOpen(true)}
               className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
                 familyInCar
                   ? 'bg-rose-600 text-white'
                   : 'bg-[#0b1320]/95 border border-rose-500/45 text-rose-200'
               }`}
             >
-              <span>👨‍👩‍👧‍👦 {familyInCar ? 'العائلة معك ✓' : 'أخذ العائلة'}</span>
+              <span>👨‍👩‍👧‍👦 {familyInCar ? `العائلة معك (${selectedFamilyKeys.length})` : 'أخذ العائلة'}</span>
             </button>
           )}
           {onPlayWithKidsPitch && career.family.children.length > 0 && (
@@ -5113,6 +5169,96 @@ export default function Grounds3D({
               >
                 💬 فتح الشات للمراسلة
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {familyPickerOpen && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm bg-[#091220] border-2 border-rose-500/60 rounded-2xl p-5 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-rose-300">👨‍👩‍👧‍👦 اختر من تصطحب من العائلة</h3>
+              <button
+                type="button"
+                onClick={() => setFamilyPickerOpen(false)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold"
+              >
+                إغلاق
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedFamilyKeys(['spouse', ...career.family.children.map((c) => c.id)])
+                }
+                className="px-2.5 py-1 rounded-lg bg-emerald-600/25 border border-emerald-500/40 text-emerald-200 text-[11px] font-bold"
+              >
+                الكل
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedFamilyKeys(['spouse'])}
+                className="px-2.5 py-1 rounded-lg bg-pink-600/25 border border-pink-500/40 text-pink-200 text-[11px] font-bold"
+              >
+                الزوجة فقط
+              </button>
+            </div>
+            <div className="space-y-1.5 max-h-48 overflow-y-auto">
+              <label className="flex items-center justify-between p-2 rounded-xl bg-[#080d14] border border-slate-800 text-xs text-white cursor-pointer">
+                <span>💍 {career.family.spouseName ?? 'الزوجة'}</span>
+                <input
+                  type="checkbox"
+                  checked={selectedFamilyKeys.includes('spouse')}
+                  onChange={(e) =>
+                    setSelectedFamilyKeys((prev) =>
+                      e.target.checked ? [...prev, 'spouse'] : prev.filter((k) => k !== 'spouse')
+                    )
+                  }
+                />
+              </label>
+              {career.family.children.map((ch) => (
+                <label
+                  key={ch.id}
+                  className="flex items-center justify-between p-2 rounded-xl bg-[#080d14] border border-slate-800 text-xs text-white cursor-pointer"
+                >
+                  <span>{ch.gender === 'girl' ? '👧' : '👦'} {ch.name} ({ch.age}س)</span>
+                  <input
+                    type="checkbox"
+                    checked={selectedFamilyKeys.includes(ch.id)}
+                    onChange={(e) =>
+                      setSelectedFamilyKeys((prev) =>
+                        e.target.checked ? [...prev, ch.id] : prev.filter((k) => k !== ch.id)
+                      )
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setFamilyInCar(selectedFamilyKeys.length > 0);
+                  setFamilyPickerOpen(false);
+                  soundFX.playChime();
+                }}
+                className="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold"
+              >
+                تأكيد اصطحاب المختارين ({selectedFamilyKeys.length})
+              </button>
+              {familyInCar && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFamilyInCar(false);
+                    setFamilyPickerOpen(false);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold"
+                >
+                  إرجاعهم
+                </button>
+              )}
             </div>
           </div>
         </div>

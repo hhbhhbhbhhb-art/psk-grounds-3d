@@ -24,6 +24,7 @@ import {
 import { soundFX } from '../../utils/audio';
 import { PhoneArcadeGames } from '../PhoneArcadeAndMaker';
 import { getTotalWeeklyIncomeBreakdown } from '../../engine/careerLogic';
+import { DirectoryPlayerEntry, fetchPhoneDirectoryApi } from '../../engine/accountStorage';
 
 export interface HouseVisitorConfig {
   ownerAccountId?: string;
@@ -37,10 +38,16 @@ export interface HouseVisitorConfig {
   carName?: string;
   likesCount?: number;
   ratingAvg?: number;
+  hostFamily?: {
+    spouseName?: string;
+    children?: Array<{ id: string; name: string; gender: 'boy' | 'girl'; age: number }>;
+  };
 }
 
 interface House3DProps {
   career: CareerState;
+  token?: string;
+  myAccountId?: string;
   overrideHouse?: PropertyItem | null;
   visitorConfig?: HouseVisitorConfig | null;
   onExit: () => void;
@@ -293,6 +300,8 @@ function buildFoosballTable(): THREE.Group {
 
 export default function House3D({
   career,
+  token,
+  myAccountId,
   overrideHouse = null,
   visitorConfig = null,
   onExit,
@@ -369,6 +378,88 @@ export default function House3D({
   const [invitedGuests, setInvitedGuests] = useState<InvitableGuest[]>([]);
   const invitedGuestsRef = useRef<InvitableGuest[]>([]);
   invitedGuestsRef.current = invitedGuests;
+  const [realPlayers, setRealPlayers] = useState<DirectoryPlayerEntry[]>([]);
+  const houseWsRef = useRef<WebSocket | null>(null);
+  const houseOccupantsRef = useRef<
+    Array<{
+      accountId: string;
+      playerName: string;
+      clubId: string;
+      jerseyNumber: number;
+      appearance: unknown;
+      x: number;
+      y: number;
+      z: number;
+      rotY: number;
+    }>
+  >([]);
+  const playerPosSyncRef = useRef({ x: 0, y: 0, z: 5, rotY: Math.PI });
+
+  useEffect(() => {
+    if (!token || !inviteModalOpen) return;
+    fetchPhoneDirectoryApi(token)
+      .then((res) => setRealPlayers((res ?? []).filter((p) => p.accountId !== myAccountId)))
+      .catch(() => {});
+  }, [token, inviteModalOpen, myAccountId]);
+
+  useEffect(() => {
+    if (!token || token.startsWith('offline')) return;
+    const hostAccId = visitorConfig?.ownerAccountId ?? myAccountId;
+    if (!hostAccId) return;
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+    houseWsRef.current = ws;
+    let timer = 0;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'auth', token }));
+      ws.send(
+        JSON.stringify({
+          type: 'house:join',
+          hostAccountId: hostAccId,
+          ...playerPosSyncRef.current,
+        })
+      );
+      timer = window.setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({
+              type: 'house:move',
+              hostAccountId: hostAccId,
+              ...playerPosSyncRef.current,
+            })
+          );
+        }
+      }, 180);
+    };
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(String(ev.data)) as {
+          type?: string;
+          occupants?: typeof houseOccupantsRef.current;
+          message?: string;
+          guestName?: string;
+        };
+        if (msg.type === 'house:state' && Array.isArray(msg.occupants)) {
+          houseOccupantsRef.current = msg.occupants.filter((o) => o.accountId !== myAccountId);
+        } else if (msg.type === 'house:invite_result' && msg.message) {
+          showToast(msg.message);
+        } else if (msg.type === 'house:guest_accepted' && msg.guestName) {
+          showToast(`🏡 ${msg.guestName} قبل دعوتك ودخل بيتك الآن!`);
+          soundFX.playChime();
+        }
+      } catch {
+        // ignore
+      }
+    };
+    return () => {
+      window.clearInterval(timer);
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'house:leave', hostAccountId: hostAccId }));
+      }
+      houseWsRef.current = null;
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
+    };
+  }, [token, myAccountId, visitorConfig?.ownerAccountId]);
 
   // Remote house likes / stars
   const [remoteLikes, setRemoteLikes] = useState<number>(visitorConfig?.likesCount ?? 0);
@@ -1601,7 +1692,9 @@ export default function House3D({
       mode: 'idle' | 'meal';
     };
     let spouseActor: SpouseActor | null = null;
-    if (!isVisitor && curCareer.family.maritalStatus === 'married') {
+    const hostSpouseName = isVisitor ? visitorConfig?.hostFamily?.spouseName : curCareer.family.spouseName;
+    const hostChildrenList = isVisitor ? (visitorConfig?.hostFamily?.children ?? []) : curCareer.family.children;
+    if (hostSpouseName || (!isVisitor && curCareer.family.maritalStatus === 'married')) {
       const sRig = createPlayerModel({
         appearance: {
           skinTone: '#e8be9e',
@@ -1639,8 +1732,8 @@ export default function House3D({
       animSeed: number;
     };
     const childActors: ChildActor[] = [];
-    if (!isVisitor) {
-      curCareer.family.children.forEach((child, idx) => {
+    if (hostChildrenList.length > 0) {
+      hostChildrenList.forEach((child, idx) => {
         const cRig = createPlayerModel({
           appearance: {
             skinTone: curCareer.profile.appearance.skinTone,
@@ -1664,7 +1757,7 @@ export default function House3D({
           id: child.id,
           name: child.name,
           gender: child.gender,
-          obedience: child.obedience ?? 75,
+          obedience: (child as { obedience?: number }).obedience ?? 75,
           rig: cRig,
           mode: 'roam',
           target: new THREE.Vector3(-2.6 + idx * 1.15, 0, -1.4),
@@ -2627,6 +2720,47 @@ export default function House3D({
         [-1.4, -1.0],
         [1.4, -1.0],
       ];
+      // Sync own position & render live online house occupants (host & guests)
+      playerPosSyncRef.current = {
+        x: playerRig.root.position.x,
+        y: playerRig.root.position.y,
+        z: playerRig.root.position.z,
+        rotY: playerRig.root.rotation.y,
+      };
+      const occRigHost = scene as THREE.Scene & { __onlineOccupantRigs?: Map<string, PlayerRig> };
+      if (!occRigHost.__onlineOccupantRigs) occRigHost.__onlineOccupantRigs = new Map();
+      const occList = houseOccupantsRef.current;
+      const occIds = new Set(occList.map((o) => o.accountId));
+      for (const [oid, orig] of occRigHost.__onlineOccupantRigs.entries()) {
+        if (!occIds.has(oid)) {
+          scene.remove(orig.root);
+          occRigHost.__onlineOccupantRigs.delete(oid);
+        }
+      }
+      occList.forEach((occ, idx) => {
+        let orig = occRigHost.__onlineOccupantRigs!.get(occ.accountId);
+        if (!orig) {
+          const oClub = getClubById(occ.clubId);
+          orig = createPlayerModel({
+            appearance: (occ.appearance as CareerState['profile']['appearance']) ?? curCareer.profile.appearance,
+            primaryColor: oClub.primaryColor,
+            secondaryColor: oClub.secondaryColor,
+            jerseyNumber: occ.jerseyNumber || 10,
+            heightCm: 178,
+            maxAniso,
+          });
+          orig.root.position.set(occ.x, occ.y, occ.z);
+          scene.add(orig.root);
+          occRigHost.__onlineOccupantRigs!.set(occ.accountId, orig);
+        }
+        const distOcc = Math.hypot(occ.x - orig.root.position.x, occ.z - orig.root.position.z);
+        orig.root.position.x = THREE.MathUtils.damp(orig.root.position.x, occ.x, 9, dt);
+        orig.root.position.y = THREE.MathUtils.damp(orig.root.position.y, occ.y, 9, dt);
+        orig.root.position.z = THREE.MathUtils.damp(orig.root.position.z, occ.z, 9, dt);
+        orig.root.rotation.y = occ.rotY;
+        animatePlayerRig(orig, distOcc > 0.08 ? 2.4 : 0, elapsed, idx + 8);
+      });
+
       const hostRigMap = (scene as THREE.Scene & { __houseGuestRigs?: Map<string, PlayerRig> });
       if (!hostRigMap.__houseGuestRigs) hostRigMap.__houseGuestRigs = new Map();
       invitedGuestsRef.current.forEach((g, idx) => {
@@ -3957,6 +4091,40 @@ export default function House3D({
               </button>
             </div>
             <div className="space-y-2 overflow-y-auto flex-1">
+              {token && realPlayers.length > 0 && (
+                <div className="space-y-1.5 pb-2 border-b border-slate-800">
+                  <div className="text-[11px] font-extrabold text-emerald-300">
+                    🟢 دعوة لاعب حقيقي لبيتك (يرى بيتك وعائلتك وتشوفه):
+                  </div>
+                  {realPlayers.map((rp) => (
+                    <div
+                      key={rp.accountId}
+                      className="p-2.5 rounded-xl bg-[#080d14] border border-emerald-500/30 flex items-center justify-between gap-2"
+                    >
+                      <div>
+                        <div className="text-xs font-extrabold text-white">{rp.name}</div>
+                        <div className="text-[10px] text-slate-400">لاعب حقيقي · {rp.clubName}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (houseWsRef.current?.readyState === WebSocket.OPEN) {
+                            houseWsRef.current.send(
+                              JSON.stringify({ type: 'house:invite_real', toAccountId: rp.accountId })
+                            );
+                          } else {
+                            showToast('🔴 غير متصل بالخادم حالياً.');
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                      >
+                        دعوة لبيتي
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="text-[11px] font-extrabold text-sky-300">أصدقاء وزملاء الفريق والمدرب:</div>
               {getInvitableGuests(career).map((g) => {
                 const already = invitedGuests.some((x) => x.id === g.id);
                 return (
