@@ -14,6 +14,40 @@ export const OFFLINE_TOKEN = '__OFFLINE_LOCAL__';
 
 const OFFLINE_SOLO_ACCOUNT_KEY = 'legend_career_offline_solo_v1';
 const CACHED_ONLINE_ACCOUNT_KEY = 'legend_career_cached_account_v1';
+const AUTH_SESSION_STORAGE_KEY = 'legend_career_auth_session_v1';
+
+export interface PersistedAuthSession {
+  token: string | null;
+  adminSession: { token: string; name: string; email: string } | null;
+}
+
+export function saveAuthSession(session: PersistedAuthSession): void {
+  try {
+    localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadAuthSession(): PersistedAuthSession | null {
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedAuthSession;
+    if (!parsed || (!parsed.token && !parsed.adminSession)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearAuthSession(): void {
+  try {
+    localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export interface AuthSessionResult {
   token: string;
@@ -78,6 +112,16 @@ export async function loginAccountApi(
     method: 'POST',
     body: JSON.stringify({ name, email, password }),
   });
+}
+
+export async function fetchMeApi(
+  token: string
+): Promise<{ role: 'user' | 'admin'; account?: UserAccount; admin?: { name: string; email: string } }> {
+  return apiJson<{ role: 'user' | 'admin'; account?: UserAccount; admin?: { name: string; email: string } }>(
+    '/api/me',
+    { method: 'GET' },
+    token
+  );
 }
 
 export async function createCareerApi(
