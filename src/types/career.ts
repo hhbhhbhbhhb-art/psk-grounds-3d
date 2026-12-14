@@ -495,12 +495,80 @@ export type PhoneAppId =
   | 'whatsapp'
   | 'youtube'
   | 'instagram'
+  | 'camera'
   | 'minigame'
   | 'gemini'
   | 'google'
   | 'gamemaker'
   | 'suggestions'
   | 'bank';
+
+export interface CapturedPhonePhoto {
+  id: string;
+  dataUrl: string;
+  locationLabel: string;
+  createdAt: string;
+}
+
+export interface InGameYouTubeChannel {
+  accountId: string;
+  name: string;
+  handle: string;
+  description: string;
+  subscribers: number;
+  createdAt: string;
+}
+
+export interface InGameYouTubeVideo {
+  id: string;
+  accountId: string;
+  channelName: string;
+  channelHandle: string;
+  title: string;
+  description: string;
+  thumbnailUrl?: string;
+  videoUrl?: string;
+  duration: string;
+  views: number;
+  likes: number;
+  createdAt: string;
+}
+
+export interface InGameInstagramPost {
+  id: string;
+  accountId: string;
+  authorName: string;
+  handle: string;
+  caption: string;
+  mediaType: 'image' | 'video';
+  mediaUrl: string;
+  likes: number;
+  createdAt: string;
+}
+
+export interface WhatsAppGroupMember {
+  accountId: string;
+  name: string;
+  phoneNumber: string;
+}
+
+export interface WhatsAppGroupMessage {
+  id: string;
+  groupId: string;
+  senderAccountId: string;
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface WhatsAppGroup {
+  id: string;
+  name: string;
+  creatorAccountId: string;
+  members: WhatsAppGroupMember[];
+  messages: WhatsAppGroupMessage[];
+  createdAt: string;
+}
 
 export interface PhoneContact {
   id: string;
@@ -560,6 +628,7 @@ export interface PhoneState {
   whatsappReplies?: Record<string, string[]>;
   contacts?: PhoneContact[];
   callHistory?: CallHistoryEntry[];
+  capturedPhotos?: CapturedPhonePhoto[];
 }
 
 export interface CareerState {
