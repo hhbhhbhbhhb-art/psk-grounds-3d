@@ -3976,6 +3976,32 @@ async function startServer() {
         return;
       }
 
+      if (msg.type === 'grounds:restaurant_invite') {
+        const toAccountId = typeof msg.toAccountId === 'string' ? msg.toAccountId : '';
+        if (!toAccountId || toAccountId === acc.id) return;
+        const host = groundsPlayers.get(acc.id);
+        if (!host) return;
+        const inviteId = `rinv_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`;
+        sendToAccountSockets(toAccountId, {
+          type: 'grounds:restaurant_invite_incoming',
+          inviteId,
+          host,
+        });
+        return;
+      }
+
+      if (msg.type === 'grounds:restaurant_invite_accept') {
+        const hostAccountId = typeof msg.hostAccountId === 'string' ? msg.hostAccountId : '';
+        const host = groundsPlayers.get(hostAccountId);
+        if (!host) return;
+        ws.send(JSON.stringify({ type: 'grounds:restaurant_invite_open', host }));
+        sendToAccountSockets(hostAccountId, {
+          type: 'grounds:gather',
+          message: `🍽️ ${acc.displayName} قبل دعوتك ودخل معك إلى مطعم النخبة الآن!`,
+        });
+        return;
+      }
+
       if (msg.type === 'grounds:gather') {
         const gatherPayload = JSON.stringify({
           type: 'grounds:gather',
