@@ -45,6 +45,7 @@ export interface PlayerProfile {
   primaryPosition: Position;
   secondaryPositions: Position[];
   appearance: PlayerAppearance;
+  isMuslim?: boolean;
 }
 
 export interface Club {
@@ -165,7 +166,8 @@ export type LandBuildType =
   | 'private_pitch'
   | 'cafe'
   | 'gym'
-  | 'showroom';
+  | 'showroom'
+  | 'apartment_building';
 
 export interface PropertyItem {
   id: string;
@@ -180,6 +182,8 @@ export interface PropertyItem {
   owned: boolean;
   description: string;
   multiFloor?: boolean;
+  rentedOut?: boolean;
+  monthlyRent?: number;
 }
 
 export type ChildGrowthStage = 'toddler' | 'child' | 'teen';
@@ -221,6 +225,7 @@ export interface FamilyEventPrompt {
 export interface FamilyState {
   maritalStatus: 'single' | 'married';
   spouseName: string | null;
+  spouses?: Array<{ id: string; name: string; dowryPaid: number; marriedAt: string }>;
   marriageAge: number | null;
   happiness: number; // 0 - 100
   children: ChildMember[];
@@ -629,6 +634,7 @@ export interface PhoneState {
   contacts?: PhoneContact[];
   callHistory?: CallHistoryEntry[];
   capturedPhotos?: CapturedPhonePhoto[];
+  alarms?: Array<{ id: string; time: string; label: string; enabled: boolean }>;
 }
 
 export interface CareerState {
@@ -701,6 +707,59 @@ export interface CareerState {
   phase: CareerPhase;
   managerState: ManagerState | null;
   clubOwnership?: ClubOwnershipState | null;
+  ownedClubs?: ClubOwnershipState[];
+  internationalRetired?: boolean;
+  companyInvestments?: Array<{
+    id: string;
+    name: string;
+    sector: string;
+    investedAmount: number;
+    weeklyReturnRate: number;
+    totalEarned: number;
+  }>;
+  subscriptions?: {
+    beinSports?: boolean;
+    netflix?: boolean;
+    youtubePremium?: boolean;
+  };
+  pendingBills?: Array<{
+    id: string;
+    title: string;
+    amount: number;
+    category: 'كهرباء' | 'ماء' | 'انترنت' | 'ضرائب';
+    paid: boolean;
+  }>;
+  electronicsOwned?: string[];
+  bedLevel?: 1 | 2 | 3 | 4;
+  houseFurniture?: Array<{
+    id: string;
+    kind: string;
+    name: string;
+    x: number;
+    z: number;
+    rotY: number;
+  }>;
+  wardrobe?: Array<{
+    id: string;
+    name: string;
+    target: 'player' | 'spouse' | 'kids';
+    color: string;
+  }>;
+  favoriteClubId?: string | null;
+  prayersToday?: {
+    fajr?: boolean;
+    dhuhr?: boolean;
+    asr?: boolean;
+    maghrib?: boolean;
+    isha?: boolean;
+  };
+  fastingRamadan?: boolean;
+  missedMatchLate?: boolean;
+  pendingWedding?: {
+    spouseName: string;
+    hallLabel: string;
+    totalCost: number;
+  } | null;
   collectedSecrets?: string[];
   restDaysCount?: number;
   specialClubs?: Array<{ id: string; name: string }>;
