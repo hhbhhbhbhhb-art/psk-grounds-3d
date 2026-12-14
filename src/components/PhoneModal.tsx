@@ -54,12 +54,16 @@ import {
 } from '../data/clubs';
 import {
   addWhatsAppGroupMemberApi,
+  askRealAiApi,
   createWhatsAppGroupApi,
+  DirectoryPlayerEntry,
   fetchInGameSocialFeedApi,
   fetchMySuggestionsApi,
+  fetchPhoneDirectoryApi,
   fetchWhatsAppGroupsApi,
   lookupPhoneNumberApi,
   saveYouTubeChannelApi,
+  searchRealGoogleApi,
   sendDirectMessageApi,
   sendSuggestionMessageApi,
   sendWhatsAppGroupMessageApi,
@@ -67,6 +71,7 @@ import {
   uploadInGameInstagramPostApi,
   uploadInGameYouTubeVideoApi,
 } from '../engine/accountStorage';
+import { MarioBlockGameMaker, PhoneArcadeGames } from './PhoneArcadeAndMaker';
 import {
   computeMarketValue,
   DEFAULT_INSTALLED_APPS,
@@ -121,6 +126,7 @@ interface PhoneModalProps {
   isAdmin?: boolean;
   onOpenAdminPanel?: () => void;
   locationLabel?: string;
+  myAccountId?: string;
 }
 
 interface AppCatalogEntry {
@@ -275,6 +281,7 @@ export default function PhoneModal({
   isAdmin = false,
   onOpenAdminPanel,
   locationLabel = 'في اللعبة',
+  myAccountId,
 }: PhoneModalProps) {
   const [route, setRoute] = useState<PhoneScreenRoute>(initialRoute);
   const [installingApp, setInstallingApp] = useState<PhoneAppId | null>(null);
@@ -310,7 +317,9 @@ export default function PhoneModal({
   );
 
   // Dialer / Contacts / Call state
-  const [dialerTab, setDialerTab] = useState<'contacts' | 'keypad' | 'history'>('contacts');
+  const [dialerTab, setDialerTab] = useState<'contacts' | 'directory' | 'keypad' | 'history'>('contacts');
+  const [directoryPlayers, setDirectoryPlayers] = useState<DirectoryPlayerEntry[]>([]);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
   const [dialInput, setDialInput] = useState('');
   const [addFriendNum, setAddFriendNum] = useState('');
   const [addFriendStatus, setAddFriendStatus] = useState<string | null>(null);
@@ -435,13 +444,19 @@ export default function PhoneModal({
   const [geminiMessages, setGeminiMessages] = useState<Array<{ role: 'user' | 'bot'; text: string }>>([
     {
       role: 'bot',
-      text: `أهلاً كابتن ${career.profile.fullName}! أنا مستشارك الذكي جمناي. أستطيع تحليل تقييمك (${career.ovr} OVR)، منافسك في الدوري، عروض الانتقال، وأفضل العقارات لثروتك.`,
+      text: `أهلاً كابتن ${career.profile.fullName}! أنا مستشارك الذكي جمناي. اسألني أي سؤال عام أو رياضي وسأجيبك فوراً!`,
     },
   ]);
   const [geminiInput, setGeminiInput] = useState('');
+  const [geminiLoading, setGeminiLoading] = useState(false);
 
   // Google Search state
   const [searchQuery, setSearchQuery] = useState('');
+  const [googleWebResults, setGoogleWebResults] = useState<
+    Array<{ title: string; snippet: string; url: string; displayUrl: string }>
+  >([]);
+  const [googleInstant, setGoogleInstant] = useState('');
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   // Game Maker state
   const [gmTitle, setGmTitle] = useState('');
@@ -871,12 +886,23 @@ export default function PhoneModal({
     }`;
   };
 
-  const handleSendGemini = (textToSend?: string) => {
+  const handleSendGemini = async (textToSend?: string) => {
     const q = (textToSend ?? geminiInput).trim();
-    if (!q) return;
-    const reply = generateGeminiAnswer(q);
-    setGeminiMessages((prev) => [...prev, { role: 'user', text: q }, { role: 'bot', text: reply }]);
+    if (!q || geminiLoading) return;
     if (!textToSend) setGeminiInput('');
+    setGeminiMessages((prev) => [...prev, { role: 'user', text: q }]);
+    setGeminiLoading(true);
+    try {
+      const summary = `الاسم: ${career.profile.fullName}، النادي: ${club.name}، التقييم: ${career.ovr} OVR، الرصيد: $${career.bankBalance.toLocaleString()}`;
+      const res = await askRealAiApi(token, q, summary);
+      const reply = res.reply?.trim() ? res.reply : generateGeminiAnswer(q);
+      setGeminiMessages((prev) => [...prev, { role: 'bot', text: reply }]);
+    } catch {
+      const fallback = generateGeminiAnswer(q);
+      setGeminiMessages((prev) => [...prev, { role: 'bot', text: fallback }]);
+    } finally {
+      setGeminiLoading(false);
+    }
   };
 
   const wallpaperCls = WALLPAPER_STYLES[phoneState.wallpaper ?? 'emerald'].cls;
@@ -1498,19 +1524,29 @@ export default function PhoneModal({
               </div>
 
               {/* Sub-tabs */}
-              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/50 border border-white/10">
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-black/50 border border-white/10">
                 {(
                   [
                     { id: 'contacts', label: 'جهات الاتصال' },
+                    { id: 'directory', label: 'دليل اللاعبين' },
                     { id: 'keypad', label: 'لوحة الأرقام' },
-                    { id: 'history', label: 'سجل المكالمات' },
+                    { id: 'history', label: 'السجل' },
                   ] as const
                 ).map((t) => (
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setDialerTab(t.id)}
-                    className={`py-1.5 rounded-lg text-[11px] font-bold ${
+                    onClick={() => {
+                      setDialerTab(t.id);
+                      if (t.id === 'directory' && token) {
+                        setDirectoryLoading(true);
+                        fetchPhoneDirectoryApi(token)
+                          .then((list) => setDirectoryPlayers(list))
+                          .catch(() => {})
+                          .finally(() => setDirectoryLoading(false));
+                      }
+                    }}
+                    className={`py-1.5 rounded-lg text-[10px] font-bold ${
                       dialerTab === t.id ? 'bg-teal-600 text-white' : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -1518,6 +1554,91 @@ export default function PhoneModal({
                   </button>
                 ))}
               </div>
+
+              {dialerTab === 'directory' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-extrabold text-teal-300">
+                    <span>📖 جميع اللاعبين وأرقامهم ({directoryPlayers.length})</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!token) return;
+                        setDirectoryLoading(true);
+                        fetchPhoneDirectoryApi(token)
+                          .then((list) => setDirectoryPlayers(list))
+                          .catch(() => {})
+                          .finally(() => setDirectoryLoading(false));
+                      }}
+                      className="text-[10px] px-2 py-0.5 rounded bg-white/10 text-slate-200"
+                    >
+                      تحديث
+                    </button>
+                  </div>
+                  {directoryLoading ? (
+                    <div className="text-center text-xs text-slate-400 py-4">جاري تحميل الدليل...</div>
+                  ) : directoryPlayers.length === 0 ? (
+                    <div className="text-center text-xs text-slate-400 py-4">لا يوجد لاعبون مسجلون آخرون بعد.</div>
+                  ) : (
+                    directoryPlayers.map((pl) => {
+                      const isAlreadyFriend = (phoneState.contacts ?? []).some(
+                        (c) => normalizePhoneDigits(c.phoneNumber) === normalizePhoneDigits(pl.phoneNumber)
+                      );
+                      return (
+                        <div
+                          key={`${pl.accountId}_${pl.careerId}`}
+                          className="p-2.5 rounded-xl bg-black/55 border border-white/10 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold text-white truncate">{pl.name}</div>
+                            <div className="text-[10px] text-slate-400">
+                              {pl.clubName} · {pl.ovr} OVR ·{' '}
+                              <span className="font-mono-num text-teal-300">{pl.phoneNumber}</span>
+                            </div>
+                          </div>
+                          {!isAlreadyFriend && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onUpdatePhoneState((ps) => {
+                                  const existing = ps.contacts ?? [];
+                                  if (
+                                    existing.some(
+                                      (c) =>
+                                        normalizePhoneDigits(c.phoneNumber) ===
+                                        normalizePhoneDigits(pl.phoneNumber)
+                                    )
+                                  ) {
+                                    return ps;
+                                  }
+                                  return {
+                                    ...ps,
+                                    contacts: [
+                                      {
+                                        id: `dir_${pl.careerId}`,
+                                        name: pl.name,
+                                        phoneNumber: pl.phoneNumber,
+                                        clubName: pl.clubName,
+                                        ovr: pl.ovr,
+                                        accountId: pl.accountId,
+                                        careerId: pl.careerId,
+                                      },
+                                      ...existing,
+                                    ],
+                                  };
+                                });
+                                soundFX.playChime();
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-[10px] font-extrabold shrink-0"
+                            >
+                              + إضافة صديق
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
 
               {dialerTab === 'contacts' && (
                 <div className="space-y-3">
@@ -1876,36 +1997,42 @@ export default function PhoneModal({
                           </span>
                         </div>
 
-                        <div className="flex gap-1.5">
-                          <input
-                            type="text"
-                            value={addMemberPhone}
-                            onChange={(e) => setAddMemberPhone(e.target.value)}
-                            placeholder="أضف عضو برقم جواله (مثال: 050-...)"
-                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-[11px] text-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!addMemberPhone.trim()) return;
-                              try {
-                                const updated = await addWhatsAppGroupMemberApi(
-                                  token,
-                                  activeGroup.id,
-                                  addMemberPhone.trim()
-                                );
-                                setWaGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
-                                setAddMemberPhone('');
-                                setWaGroupStatus('تمت إضافة العضو إلى القروب!');
-                              } catch (err) {
-                                setWaGroupStatus(err instanceof Error ? err.message : 'تعذر إضافة العضو.');
-                              }
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-bold shrink-0"
-                          >
-                            + إضافة
-                          </button>
-                        </div>
+                        {(!myAccountId || activeGroup.creatorAccountId === myAccountId) ? (
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={addMemberPhone}
+                              onChange={(e) => setAddMemberPhone(e.target.value)}
+                              placeholder="أضف عضو برقم جواله (مثال: 050-...)"
+                              className="flex-1 px-2.5 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-[11px] text-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!addMemberPhone.trim()) return;
+                                try {
+                                  const updated = await addWhatsAppGroupMemberApi(
+                                    token,
+                                    activeGroup.id,
+                                    addMemberPhone.trim()
+                                  );
+                                  setWaGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+                                  setAddMemberPhone('');
+                                  setWaGroupStatus('تمت إضافة العضو إلى القروب!');
+                                } catch (err) {
+                                  setWaGroupStatus(err instanceof Error ? err.message : 'تعذر إضافة العضو.');
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-bold shrink-0"
+                            >
+                              + إضافة
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="text-[10px] text-slate-400 text-center bg-white/5 py-1 rounded-lg">
+                            🔒 فقط منشئ القروب يمكنه إضافة أعضاء جدد
+                          </div>
+                        )}
 
                         {waGroupStatus && (
                           <div className="text-[10px] text-amber-300 px-1">{waGroupStatus}</div>
@@ -3899,65 +4026,17 @@ export default function PhoneModal({
             );
           })()}
 
-          {/* 7. MINI-GAME */}
+          {/* 7. MINI-GAME (REAL 2D ARCADE GAMES) */}
           {!callSession && route === 'minigame' && (
-            <div className="space-y-3">
-              <div className="p-3 rounded-2xl bg-black/55 border border-white/10 flex items-center justify-between text-xs">
-                <div>
-                  <span className="text-slate-400">النقاط: </span>
-                  <strong className="font-mono-num text-emerald-400 text-base">{mgScore}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-400">الوقت: </span>
-                  <strong className="font-mono-num text-amber-400">{mgTimeLeft}ث</strong>
-                </div>
-                <div>
-                  <span className="text-slate-400">الأعلى: </span>
-                  <strong className="font-mono-num text-sky-400">
-                    {phoneState.miniGameHighScore ?? 0}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="relative h-64 rounded-2xl bg-gradient-to-b from-emerald-950 to-slate-950 border-2 border-emerald-500/40 overflow-hidden">
-                {mgRunning ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundFX.playKick();
-                      setMgScore((s) => s + 1);
-                      setMgTargetPos({
-                        x: 15 + Math.round(Math.random() * 70),
-                        y: 18 + Math.round(Math.random() * 64),
-                      });
-                    }}
-                    style={{ left: `${mgTargetPos.x}%`, top: `${mgTargetPos.y}%` }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-amber-400 text-slate-950 font-extrabold text-xl shadow-lg border-2 border-white flex items-center justify-center active:scale-90 transition-transform"
-                  >
-                    ⚽
-                  </button>
-                ) : (
-                  <div className="h-full flex flex-col items-center justify-center p-4 text-center space-y-3">
-                    <Gamepad2 className="w-10 h-10 text-indigo-400" />
-                    <div className="text-sm font-extrabold text-white">تحدي المرمى السريع</div>
-                    <p className="text-xs text-slate-300">
-                      اضغط على الكرة أكبر عدد ممكن خلال 20 ثانية لتحطيم الرقم القياسي!
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMgScore(0);
-                        setMgTimeLeft(20);
-                        setMgRunning(true);
-                      }}
-                      className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
-                    >
-                      ابدأ التحدي الآن
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+            <PhoneArcadeGames
+              highScore={phoneState.miniGameHighScore ?? 0}
+              onNewHighScore={(s) =>
+                onUpdatePhoneState((ps) => ({
+                  ...ps,
+                  miniGameHighScore: Math.max(ps.miniGameHighScore ?? 0, s),
+                }))
+              }
+            />
           )}
 
           {/* 8. GEMINI SMART ADVISOR */}
@@ -4011,28 +4090,89 @@ export default function PhoneModal({
                 />
                 <button
                   type="button"
-                  onClick={() => handleSendGemini()}
-                  className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold"
+                  disabled={geminiLoading}
+                  onClick={() => void handleSendGemini()}
+                  className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold"
                 >
-                  إرسال
+                  {geminiLoading ? '...' : 'إرسال'}
                 </button>
               </div>
             </div>
           )}
 
-          {/* 9. GOOGLE SEARCH */}
+          {/* 9. REAL GOOGLE SEARCH */}
           {!callSession && route === 'google' && (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-black/60 border border-sky-500/40">
-                <Search className="w-4 h-4 text-sky-400 shrink-0" />
+              <div className="text-center pt-1">
+                <span className="text-2xl font-extrabold tracking-tight" dir="ltr">
+                  <span className="text-blue-400">G</span>
+                  <span className="text-red-400">o</span>
+                  <span className="text-yellow-400">o</span>
+                  <span className="text-blue-400">g</span>
+                  <span className="text-green-400">l</span>
+                  <span className="text-red-400">e</span>
+                </span>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const q = searchQuery.trim();
+                  if (!q) return;
+                  setGoogleLoading(true);
+                  try {
+                    const res = await searchRealGoogleApi(q);
+                    setGoogleWebResults(res.results ?? []);
+                    setGoogleInstant(res.instantAnswer ?? '');
+                  } catch {
+                    setGoogleWebResults([]);
+                  } finally {
+                    setGoogleLoading(false);
+                  }
+                }}
+                className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#202124] border border-slate-600"
+              >
+                <Search className="w-4 h-4 text-slate-400 shrink-0" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ابحث عن نادٍ، منافس، مطعم، سيارة، أو عقار..."
+                  placeholder="ابحث في قوقل عن أي شيء..."
                   className="flex-1 bg-transparent text-xs text-white focus:outline-none"
                 />
-              </div>
+                <button
+                  type="submit"
+                  disabled={googleLoading}
+                  className="px-3 py-1 rounded-full bg-blue-600 text-white text-[11px] font-bold"
+                >
+                  {googleLoading ? '...' : 'بحث'}
+                </button>
+              </form>
+
+              {googleInstant && (
+                <div className="p-3 rounded-2xl bg-blue-950/40 border border-blue-500/35 text-xs text-slate-100 leading-relaxed">
+                  <div className="text-[10px] font-bold text-blue-300 mb-1">💡 ملخص فوري</div>
+                  {googleInstant}
+                </div>
+              )}
+
+              {googleWebResults.length > 0 && (
+                <div className="space-y-2">
+                  {googleWebResults.map((res, idx) => (
+                    <a
+                      key={idx}
+                      href={res.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block p-3 rounded-xl bg-[#171717] border border-white/10 hover:border-blue-400/50 space-y-1 text-right"
+                    >
+                      <div className="text-[10px] text-emerald-400 truncate" dir="ltr">{res.displayUrl}</div>
+                      <div className="text-xs font-extrabold text-blue-400">{res.title}</div>
+                      <p className="text-[11px] text-slate-300 line-clamp-2">{res.snippet}</p>
+                    </a>
+                  ))}
+                </div>
+              )}
 
               {googleResults.rivalsMatched.length > 0 && (
                 <div className="space-y-1.5">
@@ -4069,223 +4209,11 @@ export default function PhoneModal({
                   </div>
                 ))}
               </div>
-
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-emerald-300">العقارات والسيارات والمشاريع</div>
-                {googleResults.assetsMatched.map((a, idx) => (
-                  <div
-                    key={idx}
-                    className="p-2.5 rounded-xl bg-black/50 border border-white/10 flex items-center justify-between text-xs"
-                  >
-                    <div>
-                      <div className="font-bold text-white">{a.name}</div>
-                      <div className="text-[10px] text-slate-400">{a.tag}</div>
-                    </div>
-                    <span className="font-mono-num text-emerald-400 font-bold">
-                      ${a.price.toLocaleString()}
-                    </span>
-                  </div>
-                ))}
-              </div>
             </div>
           )}
 
-          {/* 10. GAME MAKER */}
-          {!callSession && route === 'gamemaker' && (
-            <div className="space-y-3">
-              {playingGmProject ? (
-                <div className="space-y-3">
-                  <div className="p-3 rounded-xl bg-black/60 border border-white/15 flex items-center justify-between text-xs">
-                    <span className="font-bold text-white">{playingGmProject.title}</span>
-                    <span className="font-mono-num text-amber-300">
-                      نقاط: {gmPlayScore}/{playingGmProject.goalPoints} · {gmPlaySecs}ث
-                    </span>
-                  </div>
-                  <div
-                    className="relative h-60 rounded-2xl border-2 overflow-hidden bg-slate-950"
-                    style={{ borderColor: playingGmProject.color }}
-                  >
-                    {gmPlaySecs > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundFX.playChime();
-                          setGmPlayScore((s) => s + 1);
-                          setGmTargetCoords({
-                            x: 15 + Math.round(Math.random() * 70),
-                            y: 16 + Math.round(Math.random() * 68),
-                          });
-                        }}
-                        style={{
-                          left: `${gmTargetCoords.x}%`,
-                          top: `${gmTargetCoords.y}%`,
-                          backgroundColor: playingGmProject.color,
-                        }}
-                        className="absolute -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-xl text-white font-extrabold text-lg shadow-lg border-2 border-white flex items-center justify-center"
-                      >
-                        ★
-                      </button>
-                    ) : (
-                      <div className="h-full flex flex-col items-center justify-center p-4 text-center space-y-2">
-                        <Award className="w-8 h-8 text-amber-400" />
-                        <div className="text-sm font-extrabold text-white">
-                          {gmPlayScore >= playingGmProject.goalPoints
-                            ? '🎉 فزت في لعبتك المصممة!'
-                            : 'انتهى الوقت!'}
-                        </div>
-                        <div className="text-xs text-slate-300 font-mono-num">
-                          النتيجة: {gmPlayScore} نقطة
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setGmPlayScore(0);
-                            setGmPlaySecs(15);
-                          }}
-                          className="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold"
-                        >
-                          إعادة اللعب
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPlayingGmProject(null)}
-                    className="w-full py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-200"
-                  >
-                    العودة لاستوديو صانع الألعاب
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="p-3 rounded-2xl bg-black/55 border border-violet-500/35 space-y-2.5">
-                    <div className="text-xs font-extrabold text-violet-300 flex items-center gap-1.5">
-                      <Plus className="w-4 h-4" />
-                      صمّم لعبة جديدة واحفظها
-                    </div>
-                    <input
-                      type="text"
-                      value={gmTitle}
-                      onChange={(e) => setGmTitle(e.target.value)}
-                      placeholder="اسم اللعبة (مثال: هداف الأسطورة)"
-                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-slate-700 text-xs text-white"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <select
-                        value={gmGenre}
-                        onChange={(e) => setGmGenre(e.target.value as GameMakerProject['genre'])}
-                        className="px-2 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-[11px] text-white"
-                      >
-                        <option value="كرة قدم أركيد">كرة قدم أركيد</option>
-                        <option value="تحدي المرمى">تحدي المرمى</option>
-                        <option value="التقاط النجوم">التقاط النجوم</option>
-                        <option value="مغامرة بطل">مغامرة بطل</option>
-                      </select>
-                      <input
-                        type="color"
-                        value={gmColor}
-                        onChange={(e) => setGmColor(e.target.value)}
-                        className="w-full h-8 rounded-lg bg-black/60 border border-slate-700 cursor-pointer"
-                      />
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 text-[11px]">
-                      <label className="space-y-1">
-                        <span className="text-slate-400">السرعة: {gmSpeed}</span>
-                        <input
-                          type="range"
-                          min={1}
-                          max={10}
-                          value={gmSpeed}
-                          onChange={(e) => setGmSpeed(Number(e.target.value))}
-                          className="w-full accent-violet-500"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-slate-400">الصعوبة: {gmDiff}</span>
-                        <input
-                          type="range"
-                          min={1}
-                          max={5}
-                          value={gmDiff}
-                          onChange={(e) => setGmDiff(Number(e.target.value))}
-                          className="w-full accent-violet-500"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-slate-400">الهدف: {gmGoalPoints}</span>
-                        <input
-                          type="range"
-                          min={5}
-                          max={30}
-                          value={gmGoalPoints}
-                          onChange={(e) => setGmGoalPoints(Number(e.target.value))}
-                          className="w-full accent-violet-500"
-                        />
-                      </label>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const title = gmTitle.trim() || `مشروع ${gmGenre}`;
-                        const proj: GameMakerProject = {
-                          id: `gm_${Date.now()}`,
-                          title,
-                          genre: gmGenre,
-                          speed: gmSpeed,
-                          difficulty: gmDiff,
-                          color: gmColor,
-                          goalPoints: gmGoalPoints,
-                          createdAt: new Date().toISOString(),
-                          plays: 0,
-                          highScore: 0,
-                        };
-                        soundFX.playChime();
-                        onUpdatePhoneState((ps) => ({
-                          ...ps,
-                          gameMakerProjects: [proj, ...(ps.gameMakerProjects ?? [])],
-                        }));
-                        setGmTitle('');
-                      }}
-                      className="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold"
-                    >
-                      حفظ وتوليد اللعبة
-                    </button>
-                  </div>
-
-                  {(phoneState.gameMakerProjects ?? []).length > 0 && (
-                    <div className="space-y-2">
-                      <div className="text-xs font-bold text-slate-300">ألعابي المصممة</div>
-                      {(phoneState.gameMakerProjects ?? []).map((proj) => (
-                        <div
-                          key={proj.id}
-                          className="p-3 rounded-xl bg-black/50 border border-white/10 flex items-center justify-between gap-2"
-                        >
-                          <div>
-                            <div className="text-xs font-extrabold text-white">{proj.title}</div>
-                            <div className="text-[10px] text-slate-400 font-mono-num">
-                              {proj.genre} · أعلى نتيجة: {proj.highScore} · مرات اللعب: {proj.plays}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setGmPlayScore(0);
-                              setGmPlaySecs(15);
-                              setPlayingGmProject(proj);
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold"
-                          >
-                            تجربة
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
+          {/* 10. 2D MARIO BLOCK GAME MAKER */}
+          {!callSession && route === 'gamemaker' && <MarioBlockGameMaker />}
 
           {/* 11. SUGGESTIONS CHAT APP (CONNECTED TO SERVER + ADMIN) */}
           {!callSession && route === 'suggestions' && (
