@@ -231,6 +231,7 @@ type NearInteractTarget =
   | { kind: 'own_house' }
   | { kind: 'owned_land'; prop: PropertyItem }
   | { kind: 'car' }
+  | { kind: 'remote_car'; player: GroundsRemotePlayer }
   | { kind: 'remote_house'; player: GroundsRemotePlayer };
 
 function buildExteriorHouseMesh(tier: number, accentHex: string): THREE.Group {
@@ -785,6 +786,11 @@ export default function Grounds3D({
   const [chatMessages, setChatMessages] = useState<GroundsChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [selectedRemotePlayer, setSelectedRemotePlayer] = useState<GroundsRemotePlayer | null>(null);
+  const [ridingWithAccountId, setRidingWithAccountId] = useState<string | null>(null);
+  const ridingWithAccountIdRef = useRef<string | null>(null);
+  ridingWithAccountIdRef.current = ridingWithAccountId;
+  const [speechBubbles, setSpeechBubbles] = useState<Record<string, { text: string; expiresAt: number }>>({});
+  const [bubbleTick, setBubbleTick] = useState(0);
   const [incomingChallenge, setIncomingChallenge] = useState<IncomingGroundsChallenge | null>(null);
   const [incomingHouseInvite, setIncomingHouseInvite] = useState<IncomingHouseInvite | null>(null);
   const [incomingRestaurantInvite, setIncomingRestaurantInvite] = useState<IncomingHouseInvite | null>(null);
@@ -1032,6 +1038,14 @@ export default function Grounds3D({
               timestamp: msg.timestamp ?? Date.now(),
             };
             setChatMessages((prev) => [...prev, chatMsg].slice(-40));
+            const bubbleKey = msg.senderAccountId || (msg.senderName === career.profile.fullName ? 'self' : '');
+            if (bubbleKey) {
+              setSpeechBubbles((prev) => ({
+                ...prev,
+                [bubbleKey]: { text: msg.text!, expiresAt: Date.now() + 7500 },
+              }));
+              window.setTimeout(() => setBubbleTick((t) => t + 1), 7600);
+            }
           } else if (msg.type === 'grounds:challenge_incoming' && msg.fromAccountId && msg.fromName) {
             setIncomingChallenge({
               challengeId: msg.challengeId ?? '',
@@ -1102,6 +1116,7 @@ export default function Grounds3D({
   // Keep badge anchor list synced with landmarks, owned built lands, online friends & their houses
   useEffect(() => {
     const anchors: Array<{ id: string; label: string; sub: string; playerAccountId?: string }> = [
+      { id: 'self_player', label: career.profile.fullName, sub: '' },
       { id: 'own_house', label: `منزلك: ${activeHouse.name}`, sub: 'اضغط دخول' },
       { id: 'phone_store_bldg', label: '📱 متجر الجوالات الذكية', sub: 'شراء وترقية الجوال' },
       { id: 'toy_store_bldg', label: '🧸 متجر الألعاب والهدايا', sub: 'ألعاب وهدايا للأبناء' },
@@ -2187,7 +2202,16 @@ export default function Grounds3D({
       // Handle toggleCar action
       if (actionTriggerRef.current.toggleCar) {
         actionTriggerRef.current.toggleCar = false;
-        if (inVehicleRef.current) {
+        if (ridingWithAccountIdRef.current) {
+          const hostEntry = remoteAvatars.get(ridingWithAccountIdRef.current);
+          ridingWithAccountIdRef.current = null;
+          setRidingWithAccountId(null);
+          if (hostEntry) {
+            playerRig.root.position.set(hostEntry.container.position.x + 2.4, 0, hostEntry.container.position.z);
+          }
+          playerRig.root.visible = true;
+          showToast('🚪 نزلت من سيارة خويك.');
+        } else if (inVehicleRef.current) {
           inVehicleRef.current = false;
           setInVehicle(false);
           carSpeed = 0;
@@ -2681,6 +2705,28 @@ export default function Grounds3D({
         }
       }
 
+      // Sync passenger riding inside a friend's car
+      if (ridingWithAccountIdRef.current) {
+        const hostEntry = remoteAvatars.get(ridingWithAccountIdRef.current);
+        const hostRp = remotePlayersRef.current.find((r) => r.accountId === ridingWithAccountIdRef.current);
+        if (!hostEntry || !hostRp || !hostRp.inVehicle) {
+          ridingWithAccountIdRef.current = null;
+          setRidingWithAccountId(null);
+          playerRig.root.visible = true;
+          showToast('🚪 نزل خويك من السيارة، وعدت للمشي.');
+        } else {
+          playerRig.root.visible = false;
+          playerRig.root.position.set(hostEntry.container.position.x, 0, hostEntry.container.position.z);
+          playerTransformRef.current = {
+            x: hostEntry.container.position.x,
+            z: hostEntry.container.position.z,
+            rotY: hostEntry.carMesh.rotation.y,
+          };
+        }
+      }
+
+      const selfPos = inVehicleRef.current ? playerCarMesh.position : playerRig.root.position;
+      projectToBadge('self_player', selfPos.x, inVehicleRef.current || ridingWithAccountIdRef.current ? 3.1 : 2.6, selfPos.z);
       projectToBadge('own_house', OWN_HOUSE_POS.x, 7.2, OWN_HOUSE_POS.z);
       projectToBadge('phone_store_bldg', PHONE_STORE_POS.x, 7.6, PHONE_STORE_POS.z);
       projectToBadge('toy_store_bldg', TOY_STORE_POS.x, 7.2, TOY_STORE_POS.z);
@@ -2703,7 +2749,18 @@ export default function Grounds3D({
       // Proximity Detection
       const pPos = playerRig.root.position;
       let nextNear: NearInteractTarget = { kind: 'none' };
-      if (!inVehicleRef.current && pPos.distanceTo(playerCarMesh.position) < 5.2) {
+      if (!inVehicleRef.current && !ridingWithAccountIdRef.current) {
+        for (const rp of rpList) {
+          if (rp.inVehicle) {
+            const entry = remoteAvatars.get(rp.accountId);
+            if (entry && pPos.distanceTo(entry.container.position) < 5.2) {
+              nextNear = { kind: 'remote_car', player: rp };
+              break;
+            }
+          }
+        }
+      }
+      if (nextNear.kind === 'none' && !inVehicleRef.current && !ridingWithAccountIdRef.current && pPos.distanceTo(playerCarMesh.position) < 5.2) {
         nextNear = { kind: 'car' };
       } else if (pPos.distanceTo(DEALERSHIP_POS) < 8.5) {
         nextNear = { kind: 'dealership' };
@@ -2770,6 +2827,14 @@ export default function Grounds3D({
         const nt = nextNear;
         if (nt.kind === 'car') {
           actionTriggerRef.current.toggleCar = true;
+        } else if (nt.kind === 'remote_car') {
+          inVehicleRef.current = false;
+          setInVehicle(false);
+          ridingWithAccountIdRef.current = nt.player.accountId;
+          setRidingWithAccountId(nt.player.accountId);
+          playerRig.root.visible = false;
+          soundFX.playChime();
+          showToast(`🚗 ركبت مع ${nt.player.playerName} في سيارته!`);
         } else if (nt.kind === 'dealership') {
           setEnteredShop('dealership');
         } else if (nt.kind === 'grocery') {
@@ -3167,6 +3232,11 @@ export default function Grounds3D({
       text: clean,
       timestamp: Date.now(),
     });
+    setSpeechBubbles((prev) => ({
+      ...prev,
+      self: { text: clean, expiresAt: Date.now() + 7500 },
+    }));
+    window.setTimeout(() => setBubbleTick((t) => t + 1), 7600);
     setChatDraft('');
   };
 
@@ -3201,12 +3271,32 @@ export default function Grounds3D({
         </div>
       )}
 
-      {/* Projected Screen-Space Name Labels */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* Projected Screen-Space Name Labels & Chat Speech Bubbles */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" data-bubble-tick={bubbleTick}>
         {badgeAnchors.map((b) => {
           const targetPlayer = b.playerAccountId
             ? remotePlayers.find((rp) => rp.accountId === b.playerAccountId) ?? null
             : null;
+          const nowMs = Date.now();
+          const rawBubble =
+            b.id === 'self_player'
+              ? speechBubbles['self']
+              : b.playerAccountId
+                ? speechBubbles[b.playerAccountId]
+                : undefined;
+          const activeBubble = rawBubble && rawBubble.expiresAt > nowMs ? rawBubble.text : null;
+          if (b.id === 'self_player' && !activeBubble) {
+            return (
+              <div
+                key={b.id}
+                ref={(el) => {
+                  if (el) badgeDomRefs.current.set(b.id, el);
+                  else badgeDomRefs.current.delete(b.id);
+                }}
+                style={{ opacity: 0, display: 'none' }}
+              />
+            );
+          }
           return (
             <div
               key={b.id}
@@ -3216,18 +3306,43 @@ export default function Grounds3D({
               }}
               style={{ opacity: 0 }}
               onClick={() => targetPlayer && setSelectedRemotePlayer(targetPlayer)}
-              className={`absolute top-0 left-0 px-2.5 py-1 rounded-lg bg-[#080d14]/90 border text-center whitespace-nowrap ${
-                targetPlayer
-                  ? 'pointer-events-auto cursor-pointer border-amber-400/75 hover:bg-slate-900'
-                  : 'border-emerald-500/45'
+              className={`absolute top-0 left-0 flex flex-col items-center ${
+                targetPlayer ? 'pointer-events-auto cursor-pointer' : ''
               }`}
             >
-              <div className="text-[11px] font-extrabold text-white">{b.label}</div>
-              <div className="text-[9px] text-emerald-300 font-mono-num">{b.sub}</div>
+              {activeBubble && (
+                <div className="mb-1 px-2.5 py-1 rounded-xl bg-white text-slate-950 text-[11px] font-extrabold shadow-xl max-w-[190px] truncate border-2 border-emerald-400">
+                  💬 {activeBubble}
+                </div>
+              )}
+              <div
+                className={`px-2.5 py-1 rounded-lg bg-[#080d14]/90 border text-center whitespace-nowrap ${
+                  targetPlayer
+                    ? 'border-amber-400/75 hover:bg-slate-900'
+                    : 'border-emerald-500/45'
+                }`}
+              >
+                <div className="text-[11px] font-extrabold text-white">{b.label}</div>
+                {b.sub && <div className="text-[9px] text-emerald-300 font-mono-num">{b.sub}</div>}
+              </div>
             </div>
           );
         })}
       </div>
+
+      {ridingWithAccountId && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-40">
+          <button
+            type="button"
+            onClick={() => {
+              actionTriggerRef.current.toggleCar = true;
+            }}
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow-xl border border-rose-300/40"
+          >
+            🚪 نزول من سيارة خويك
+          </button>
+        </div>
+      )}
 
       {/* Top HUD Bar Collapse/Expand Toggle */}
       <button
@@ -4022,7 +4137,9 @@ export default function Grounds3D({
                                                   nearTarget.prop.buildType === 'cafe'
                                                 ? `☕ ${nearTarget.prop.name} — اضغط [E] للاستراحة وضيافة VIP`
                                                 : `🏢 ${nearTarget.prop.name} — اضغط [E] لتفقد مشروعك التجاري`
-                                        : nearTarget.kind === 'electronics_store'
+                                        : nearTarget.kind === 'remote_car'
+                                          ? `🚗 سيارة ${nearTarget.player.playerName} — اضغط [E] للركوب معه`
+                                          : nearTarget.kind === 'electronics_store'
                                           ? '💻 متجر الإلكترونيات والأثاث — اضغط [E] للدخول'
                                           : nearTarget.kind === 'mosque'
                                             ? '🕌 المسجد الكبير — اضغط [E] لأداء الصلاة'
@@ -4901,6 +5018,24 @@ export default function Grounds3D({
               >
                 🍽️ دعوته للمطعم معي
               </button>
+              {selectedRemotePlayer.inVehicle && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const rp = selectedRemotePlayer;
+                    inVehicleRef.current = false;
+                    setInVehicle(false);
+                    ridingWithAccountIdRef.current = rp.accountId;
+                    setRidingWithAccountId(rp.accountId);
+                    setSelectedRemotePlayer(null);
+                    soundFX.playChime();
+                    showToast(`🚗 ركبت مع ${rp.playerName} في سيارته!`);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs"
+                >
+                  🚗 الركوب معه في السيارة
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

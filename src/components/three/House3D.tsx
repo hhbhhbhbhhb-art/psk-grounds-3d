@@ -352,6 +352,7 @@ export default function House3D({
     () => career.family.children[0]?.id ?? ''
   );
   const [stubbornChildId, setStubbornChildId] = useState<string | null>(null);
+  const [groundedChildIds, setGroundedChildIds] = useState<string[]>([]);
   const [partyEndsAt, setPartyEndsAt] = useState<number>(0);
   const partyEndsAtRef = useRef<number>(0);
   partyEndsAtRef.current = partyEndsAt;
@@ -430,7 +431,7 @@ export default function House3D({
 
   const familyActionQueueRef = useRef<
     Array<{
-      kind: 'meal' | 'call' | 'sit' | 'play' | 'sleep' | 'discipline' | 'home_game' | 'player_sleep';
+      kind: 'meal' | 'call' | 'sit' | 'play' | 'sleep' | 'discipline' | 'ground' | 'unground' | 'home_game' | 'player_sleep';
       childId?: string;
     }>
   >([]);
@@ -461,7 +462,7 @@ export default function House3D({
   };
 
   const triggerFamilyAction = (
-    kind: 'meal' | 'call' | 'sit' | 'play' | 'sleep' | 'discipline' | 'home_game' | 'player_sleep',
+    kind: 'meal' | 'call' | 'sit' | 'play' | 'sleep' | 'discipline' | 'ground' | 'unground' | 'home_game' | 'player_sleep',
     childId?: string
   ) => {
     familyActionQueueRef.current.push({ kind, childId });
@@ -1617,7 +1618,7 @@ export default function House3D({
       gender: 'boy' | 'girl';
       obedience: number;
       rig: ReturnType<typeof createPlayerModel>;
-      mode: 'roam' | 'called' | 'sit' | 'play' | 'sleep' | 'stubborn' | 'discipline';
+      mode: 'roam' | 'called' | 'sit' | 'play' | 'sleep' | 'stubborn' | 'discipline' | 'grounded';
       target: THREE.Vector3;
       waitTimer: number;
       stubbornUntil: number;
@@ -1969,13 +1970,43 @@ export default function House3D({
         } else if (cmd.kind === 'call') {
           const ch = childActors.find((c) => c.id === cmd.childId) ?? childActors[0];
           if (ch) {
-            ch.mode = 'called';
-            ch.target.set(
-              playerRig.root.position.x + 0.9,
-              playerRig.root.position.y > 2.5 ? FLOOR2_Y : 0,
-              playerRig.root.position.z + 0.5
-            );
-            showToast(`📣 ناديت ${ch.name} وهو قادم إليك الآن!`);
+            if (ch.mode === 'grounded') {
+              showToast(`🔒 ${ch.name} محبوس في غرفته حالياً ولا يستطيع الخروج!`);
+            } else if (Math.random() < (ch.obedience < 60 ? 0.5 : 0.3)) {
+              ch.mode = 'stubborn';
+              ch.stubbornUntil = elapsed + 9;
+              setStubbornChildId(ch.id);
+              showToast(`😤 ${ch.name} عاند ورفض المجيء إليك! ("ما أبي أجي!")`);
+            } else {
+              ch.mode = 'called';
+              ch.target.set(
+                playerRig.root.position.x + 0.9,
+                playerRig.root.position.y > 2.5 ? FLOOR2_Y : 0,
+                playerRig.root.position.z + 0.5
+              );
+              showToast(`📣 ناديت ${ch.name} وهو قادم إليك الآن!`);
+              soundFX.playChime();
+            }
+          }
+        } else if (cmd.kind === 'ground') {
+          const ch = childActors.find((c) => c.id === cmd.childId) ?? childActors[0];
+          if (ch) {
+            ch.mode = 'grounded';
+            ch.obedience = Math.min(100, ch.obedience + 12);
+            const targetRoom = ch.gender === 'boy' ? boysRoomPos : girlsRoomPos;
+            ch.target.set(targetRoom.x, kidsBaseY, targetRoom.z + 0.25);
+            setStubbornChildId((cur) => (cur === ch.id ? null : cur));
+            setGroundedChildIds((prev) => (prev.includes(ch.id) ? prev : [...prev, ch.id]));
+            callbacksRef.current.onFamilyActivity?.('discipline', ch.id);
+            showToast(`🔒 حبست ${ch.name} في غرفته عقاباً له حتى يتأدب!`);
+            soundFX.playChime();
+          }
+        } else if (cmd.kind === 'unground') {
+          const ch = childActors.find((c) => c.id === cmd.childId) ?? childActors[0];
+          if (ch) {
+            ch.mode = 'roam';
+            setGroundedChildIds((prev) => prev.filter((id) => id !== ch.id));
+            showToast(`🔓 فككت الحبس عن ${ch.name} وسمحت له بالخروج من غرفته.`);
             soundFX.playChime();
           }
         } else if (cmd.kind === 'discipline') {
@@ -1997,12 +2028,16 @@ export default function House3D({
               ? childActors.filter((c) => c.id === cmd.childId)
               : childActors;
           const anyStubborn = targets.some((ch) => {
-            const refuseChance = ch.obedience < 60 ? 0.38 : 0.25;
-            if (cmd.kind !== 'sleep' && Math.random() < refuseChance) {
+            if (ch.mode === 'grounded') {
+              showToast(`🔒 ${ch.name} محبوس في غرفته حالياً!`);
+              return true;
+            }
+            const refuseChance = ch.obedience < 60 ? 0.55 : 0.35;
+            if (Math.random() < refuseChance) {
               ch.mode = 'stubborn';
-              ch.stubbornUntil = elapsed + 7.5;
+              ch.stubbornUntil = elapsed + 9.0;
               setStubbornChildId(ch.id);
-              showToast(`⚠️ ${ch.name} عاند ورفض تنفيذ الأمر! استخدم زر التأديب والتوجيه.`);
+              showToast(`⚠️ ${ch.name} عاند ورفض تنفيذ الأمر! يمكنك تأديبه أو حبسه في غرفته.`);
               return true;
             }
             return false;
@@ -2082,6 +2117,10 @@ export default function House3D({
       }
 
       childActors.forEach((ch) => {
+        if (ch.mode === 'grounded') {
+          const ownRoom = ch.gender === 'boy' ? boysRoomPos : girlsRoomPos;
+          ch.target.set(ownRoom.x, kidsBaseY, ownRoom.z + 0.25);
+        }
         if (ch.mode === 'stubborn') {
           if (elapsed > ch.stubbornUntil) {
             ch.mode = 'roam';
@@ -3089,6 +3128,24 @@ export default function House3D({
                   }`}
                 >
                   ⭐ تأديب وتوجيه {selectedChild.name} (انضباط {selectedChild.obedience ?? 75}%)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerFamilyAction(
+                      groundedChildIds.includes(selectedChild.id) ? 'unground' : 'ground',
+                      selectedChild.id
+                    )
+                  }
+                  className={`w-full py-1.5 rounded-lg text-[10px] font-extrabold ${
+                    groundedChildIds.includes(selectedChild.id)
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                      : 'bg-rose-900/70 hover:bg-rose-800 border border-rose-500/50 text-rose-200'
+                  }`}
+                >
+                  {groundedChildIds.includes(selectedChild.id)
+                    ? `🔓 فك الحبس عن ${selectedChild.name}`
+                    : `🔒 حبسه في غرفته`}
                 </button>
               </div>
             )}
