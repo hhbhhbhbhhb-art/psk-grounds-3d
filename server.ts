@@ -550,6 +550,26 @@ const wsClients = new Map<
   { accountId: string; displayName: string; roomCode: string | null; inGrounds?: boolean }
 >();
 const groundsPlayers = new Map<string, GroundsRemotePlayer>();
+type HouseRoomOccupant = {
+  accountId: string;
+  playerName: string;
+  clubId: string;
+  jerseyNumber: number;
+  appearance: unknown;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+};
+const houseRooms = new Map<string, Map<string, HouseRoomOccupant>>();
+
+function broadcastHouseRoom(hostAccountId: string): void {
+  const room = houseRooms.get(hostAccountId);
+  const occupants = room ? Array.from(room.values()) : [];
+  for (const occ of occupants) {
+    sendToAccountSockets(occ.accountId, { type: 'house:state', hostAccountId, occupants });
+  }
+}
 
 function sendToAccountSockets(accountId: string, payload: unknown): number {
   const encoded = JSON.stringify(payload);
@@ -4041,8 +4061,8 @@ async function startServer() {
           ).length,
           phoneNumber: career.phoneNumber,
           appearance: career.profile.appearance,
-          x: typeof msg.x === 'number' ? Math.max(-135, Math.min(135, msg.x)) : prev?.x ?? 0,
-          z: typeof msg.z === 'number' ? Math.max(-135, Math.min(135, msg.z)) : prev?.z ?? 8,
+          x: typeof msg.x === 'number' ? Math.max(-170, Math.min(170, msg.x)) : prev?.x ?? 0,
+          z: typeof msg.z === 'number' ? Math.max(-145, Math.min(145, msg.z)) : prev?.z ?? 8,
           rotY: typeof msg.rotY === 'number' ? msg.rotY : prev?.rotY ?? 0,
           inVehicle: Boolean(msg.inVehicle),
           carColorHex:
@@ -4056,6 +4076,9 @@ async function startServer() {
           trophiesCount: career.trophies.length,
           houseLikes: social.likesCount,
           houseRating: social.ratingAvg,
+          familyCompanions: Array.isArray(msg.familyCompanions)
+            ? (msg.familyCompanions as Array<{ name: string; gender: 'spouse' | 'boy' | 'girl' }>).slice(0, 8)
+            : prev?.familyCompanions ?? [],
         };
         groundsPlayers.set(acc.id, stateObj);
         broadcastGroundsState();
@@ -4260,6 +4283,88 @@ async function startServer() {
         client.inGrounds = false;
         groundsPlayers.delete(acc.id);
         broadcastGroundsState();
+        return;
+      }
+
+      if (msg.type === 'house:invite_real') {
+        const toAccountId = typeof msg.toAccountId === 'string' ? msg.toAccountId : '';
+        if (!toAccountId || toAccountId === acc.id) return;
+        const careerId = acc.activeCareerId ?? '';
+        const career = acc.careers.find((c) => c.id === careerId) ?? acc.careers[0];
+        if (!career) return;
+        const activeHouse = career.properties.find((p) => p.id === career.activeHouseId) ?? career.properties[0];
+        const sent = sendToAccountSockets(toAccountId, {
+          type: 'house:invite_incoming',
+          host: {
+            ownerAccountId: acc.id,
+            ownerName: career.profile.fullName,
+            clubId: career.contract.clubId,
+            jerseyNumber: career.contract.jerseyNumber,
+            houseTier: activeHouse?.tier ?? 1,
+            houseName: activeHouse?.name ?? 'منزل اللاعب',
+            trophiesCount: career.trophies.length,
+            hostFamily: {
+              spouseName: career.family.spouseName,
+              children: career.family.children.map((c) => ({
+                id: c.id,
+                name: c.name,
+                gender: c.gender,
+                age: c.age,
+              })),
+            },
+          },
+        });
+        ws.send(
+          JSON.stringify({
+            type: 'house:invite_result',
+            ok: sent > 0,
+            message: sent > 0 ? '✅ تم إرسال الدعوة للاعب المتصل!' : '🔴 هذا اللاعب غير متصل حالياً!',
+          })
+        );
+        return;
+      }
+
+      if (msg.type === 'house:invite_accept') {
+        const hostAccountId = typeof msg.hostAccountId === 'string' ? msg.hostAccountId : '';
+        if (!hostAccountId) return;
+        sendToAccountSockets(hostAccountId, {
+          type: 'house:guest_accepted',
+          guestName: acc.displayName,
+        });
+        return;
+      }
+
+      if (msg.type === 'house:join' || msg.type === 'house:move') {
+        const hostAccountId = typeof msg.hostAccountId === 'string' ? msg.hostAccountId : acc.id;
+        const careerId = acc.activeCareerId ?? '';
+        const career = acc.careers.find((c) => c.id === careerId) ?? acc.careers[0];
+        if (!career) return;
+        let room = houseRooms.get(hostAccountId);
+        if (!room) {
+          room = new Map();
+          houseRooms.set(hostAccountId, room);
+        }
+        room.set(acc.id, {
+          accountId: acc.id,
+          playerName: career.profile.fullName,
+          clubId: career.contract.clubId,
+          jerseyNumber: career.contract.jerseyNumber,
+          appearance: career.profile.appearance,
+          x: typeof msg.x === 'number' ? msg.x : 0,
+          y: typeof msg.y === 'number' ? msg.y : 0,
+          z: typeof msg.z === 'number' ? msg.z : 5,
+          rotY: typeof msg.rotY === 'number' ? msg.rotY : 0,
+        });
+        broadcastHouseRoom(hostAccountId);
+        return;
+      }
+
+      if (msg.type === 'house:leave') {
+        const hostAccountId = typeof msg.hostAccountId === 'string' ? msg.hostAccountId : '';
+        if (hostAccountId && houseRooms.has(hostAccountId)) {
+          houseRooms.get(hostAccountId)!.delete(acc.id);
+          broadcastHouseRoom(hostAccountId);
+        }
         return;
       }
 
@@ -4689,6 +4794,12 @@ async function startServer() {
         if (!stillActive) {
           groundsPlayers.delete(closedAccountId);
           broadcastGroundsState();
+          for (const [hostId, room] of houseRooms.entries()) {
+            if (room.has(closedAccountId)) {
+              room.delete(closedAccountId);
+              broadcastHouseRoom(hostId);
+            }
+          }
         }
       }
     });
