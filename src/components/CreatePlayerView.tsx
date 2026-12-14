@@ -44,6 +44,7 @@ export default function CreatePlayerView({
 
   const [fullName, setFullName] = useState('ياسر العبدالله');
   const [nationality, setNationality] = useState('السعودية');
+  const [isMuslim, setIsMuslim] = useState(true);
   const [heightCm, setHeightCm] = useState(179);
   const [weightKg, setWeightKg] = useState(73);
   const [preferredFoot, setPreferredFoot] = useState<PreferredFoot>('right');
@@ -86,6 +87,7 @@ export default function CreatePlayerView({
         primaryPosition,
         secondaryPositions,
         appearance: { skinTone, hairStyle, hairColor, facialHair, bootColor },
+        isMuslim,
       },
       difficulty,
       startingClubId
@@ -258,6 +260,34 @@ export default function CreatePlayerView({
                     </button>
                   ))}
                 </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-xs text-slate-400">الديانة (تؤثر على المسجد والصلاة والصيام)</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsMuslim(true)}
+                  className={`p-2.5 rounded-lg border text-xs font-bold ${
+                    isMuslim
+                      ? 'bg-emerald-950/60 border-emerald-500 text-white'
+                      : 'bg-[#080d14] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  🕌 مسلم (صلاة في المسجد وصيام رمضان)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsMuslim(false)}
+                  className={`p-2.5 rounded-lg border text-xs font-bold ${
+                    !isMuslim
+                      ? 'bg-sky-950/60 border-sky-500 text-white'
+                      : 'bg-[#080d14] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  🌍 غير مسلم
+                </button>
               </div>
             </div>
 

@@ -22,20 +22,35 @@ import {
 } from 'lucide-react';
 import {
   CLUBS,
+  INVESTABLE_COMPANIES,
   LAND_BUILD_OPTIONS,
   POSITION_LABELS_AR,
+  WEDDING_HALL_TIERS,
   getClubPurchasePrice,
 } from '../data/clubs';
 import {
   FamilyActivityType,
   computeMarketValue,
+  createCustomClub,
   getClubById,
   getCurrentFixture,
   getNationalMatchInfo,
   getPrivateTrainingBonus,
+  getTotalWeeklyIncomeBreakdown,
   getWeeklyPassiveIncome,
+  investInCompany,
   isTransferWindowOpen,
+  marryWithWedding,
+  performPrayer,
+  registerChildInAcademy,
+  retireInternationally,
+  togglePropertyRent,
 } from '../engine/careerLogic';
+import {
+  GlobalClubOwnershipMap,
+  claimGlobalClubOwnershipApi,
+  fetchGlobalClubOwnershipApi,
+} from '../engine/accountStorage';
 import { tryUnlockOrientation } from '../engine/deviceControl';
 import {
   CareerState,
@@ -48,7 +63,9 @@ import type { PhoneScreenRoute } from './PhoneModal';
 
 interface CareerHubViewProps {
   token: string;
+  myAccountId?: string;
   career: CareerState;
+  onUpdateCareer?: (updater: (prev: CareerState) => CareerState) => void;
   muted: boolean;
   onToggleMute: () => void;
   onStartTraining: (drill: TrainingDrillType) => void;
@@ -113,6 +130,18 @@ export default function CareerHubView(props: CareerHubViewProps) {
   const [spouseInput, setSpouseInput] = useState('سارة العتيبي');
   const [babyNameInput, setBabyNameInput] = useState('');
   const [familyFeedback, setFamilyFeedback] = useState<string | null>(null);
+  const [globalClubsOwnership, setGlobalClubsOwnership] = useState<GlobalClubOwnershipMap>({});
+  const [customClubName, setCustomClubName] = useState('نادي النخبة الرياضي');
+  const [customStadiumName, setCustomStadiumName] = useState('استاد الأبطال');
+  const [customClubColor, setCustomClubColor] = useState('#10b981');
+  const [selectedWeddingTierId, setSelectedWeddingTierId] = useState(WEDDING_HALL_TIERS[0].id);
+
+  useEffect(() => {
+    if (!props.token) return;
+    fetchGlobalClubOwnershipApi(props.token)
+      .then((res) => setGlobalClubsOwnership(res ?? {}))
+      .catch(() => {});
+  }, [props.token]);
 
   useEffect(() => {
     if (career.family.pendingNewChildPrompt) {
@@ -1133,13 +1162,82 @@ export default function CareerHubView(props: CareerHubViewProps) {
                   </button>
                 )}
                 {career.phase === 'active' && (
-                  <button
-                    type="button"
-                    onClick={() => setRetireModal(true)}
-                    className="w-full py-2.5 rounded-xl bg-amber-600/20 border border-amber-500/40 hover:bg-amber-600/30 text-amber-300 text-xs font-bold"
-                  >
-                    إعلان الاعتزال واختيار مسار ما بعد الملاعب
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setRetireModal(true)}
+                      className="w-full py-2.5 rounded-xl bg-amber-600/20 border border-amber-500/40 hover:bg-amber-600/30 text-amber-300 text-xs font-bold"
+                    >
+                      إعلان الاعتزال الكامل واختيار مسار ما بعد الملاعب
+                    </button>
+                    {!career.internationalRetired && props.onUpdateCareer && (
+                      <button
+                        type="button"
+                        onClick={() => props.onUpdateCareer?.((prev) => retireInternationally(prev))}
+                        className="w-full py-2 rounded-xl bg-rose-600/15 border border-rose-500/40 hover:bg-rose-600/25 text-rose-300 text-xs font-bold"
+                      >
+                        الاعتزال الدولي فقط (الاستمرار مع النادي)
+                      </button>
+                    )}
+                    {career.internationalRetired && (
+                      <div className="text-[11px] text-center py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400">
+                        معتزل دولياً (تركيز كامل على النادي)
+                      </div>
+                    )}
+                  </>
+                )}
+                {props.onUpdateCareer && (
+                  <div className="p-2.5 rounded-xl bg-[#080d14] border border-slate-800 space-y-1.5">
+                    <div className="text-[11px] font-bold text-amber-300">📣 النادي المفضل للتشجيع:</div>
+                    <select
+                      value={career.favoriteClubId ?? ''}
+                      onChange={(e) =>
+                        props.onUpdateCareer?.((prev) => ({
+                          ...prev,
+                          favoriteClubId: e.target.value || undefined,
+                        }))
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                    >
+                      <option value="">اختر ناديك المفضل...</option>
+                      {CLUBS.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {career.profile.isMuslim && props.onUpdateCareer && (
+                  <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/35 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-emerald-300">
+                      <span>🕌 الصلوات الخمس اليوم ({Object.values(career.prayersToday ?? {}).filter(Boolean).length}/5)</span>
+                      {career.week >= 9 && career.week <= 12 && (
+                        <span className="text-amber-300">🌙 رمضان: {career.fastingRamadan ? 'صائم' : 'غير صائم'}</span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-5 gap-1">
+                      {(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const).map((p) => {
+                        const labels = { fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+                        const done = Boolean(!Array.isArray(career.prayersToday) && career.prayersToday?.[p]);
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            disabled={done}
+                            onClick={() => props.onUpdateCareer?.((prev) => performPrayer(prev, p))}
+                            className={`py-1 rounded text-[10px] font-bold ${
+                              done
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-900 hover:bg-emerald-900/50 text-slate-300 border border-slate-700'
+                            }`}
+                          >
+                            {labels[p]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
                 <button
                   type="button"
@@ -1282,6 +1380,8 @@ export default function CareerHubView(props: CareerHubViewProps) {
                 {(career.schedule ?? []).map((fx) => {
                   const opp = getClubById(fx.opponentId);
                   const isCurrent = fx.week === career.week;
+                  const matchDate = new Date(2026 + (career.season - 1), 7, 15 + (fx.week - 1) * 7);
+                  const dateLabel = matchDate.toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' });
                   return (
                     <div
                       key={fx.week}
@@ -1294,7 +1394,7 @@ export default function CareerHubView(props: CareerHubViewProps) {
                       }`}
                     >
                       <div className="flex items-center justify-between text-[10px]">
-                        <span className="font-mono-num font-bold text-slate-400">أسبوع {fx.week}</span>
+                        <span className="font-mono-num font-bold text-slate-400">أ{fx.week} · {dateLabel}</span>
                         <span
                           className={`font-bold ${
                             fx.competition === 'cup'
@@ -1505,34 +1605,44 @@ export default function CareerHubView(props: CareerHubViewProps) {
               </div>
             )}
 
-            {/* Buy / Own a Football Club Marketplace */}
+            {/* Buy / Own Multiple Football Clubs + Global Lock + Create Custom Club */}
             <div className="p-5 sm:p-6 rounded-2xl bg-[#0d1522] border border-amber-500/40 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
                     <Building2 className="w-5 h-5 text-amber-400" />
-                    شراء وامتلاك نادي كرة قدم
+                    شراء وامتلاك الأندية وتأسيس نادٍ جديد
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    استثمر ثروتك في شراء نادٍ رسمي لإدارته فنياً وضم أبنائك اللاعبين إليه!
+                    يمكنك شراء عدة أندية حول العالم، أو تأسيس ناديك الخاص وبناء ملعبه، والأندية المملوكة للاعبين آخرين تظهر مقفلة!
                   </p>
                 </div>
-                {career.clubOwnership && (
+                {(career.ownedClubs?.length ?? (career.clubOwnership ? 1 : 0)) > 0 && (
                   <span className="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/45 text-emerald-300 text-xs font-extrabold">
-                    تمتلك الآن: {career.clubOwnership.clubName}
+                    تمتلك الآن: {career.ownedClubs?.length ?? 1} نادٍ
                   </span>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-80 overflow-y-auto pr-1">
-                {CLUBS.slice(0, 12).map((cl) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-96 overflow-y-auto pr-1">
+                {CLUBS.map((cl) => {
                   const price = getClubPurchasePrice(cl);
-                  const isOwned = career.clubOwnership?.clubId === cl.id;
+                  const isOwnedByMe =
+                    career.clubOwnership?.clubId === cl.id ||
+                    (career.ownedClubs ?? []).some((oc) => oc.clubId === cl.id);
+                  const globalOwner = globalClubsOwnership[cl.id];
+                  const ownedByOther = Boolean(
+                    globalOwner && props.myAccountId && globalOwner.ownerAccountId !== props.myAccountId
+                  );
                   return (
                     <div
                       key={cl.id}
                       className={`p-3.5 rounded-xl bg-[#080d14] border flex flex-col justify-between gap-2.5 ${
-                        isOwned ? 'border-emerald-500' : 'border-slate-800'
+                        isOwnedByMe
+                          ? 'border-emerald-500'
+                          : ownedByOther
+                            ? 'border-rose-500/50 opacity-80'
+                            : 'border-slate-800'
                       }`}
                     >
                       <div>
@@ -1549,20 +1659,133 @@ export default function CareerHubView(props: CareerHubViewProps) {
                         <div className="text-xs font-mono-num font-bold text-amber-400 mt-1">
                           سعر الاستحواذ: ${price.toLocaleString()}
                         </div>
+                        {ownedByOther && (
+                          <div className="text-[11px] font-bold text-rose-400 mt-1">
+                            🔒 مملوك لـ {globalOwner.ownerName}
+                          </div>
+                        )}
                       </div>
                       <button
                         type="button"
-                        disabled={isOwned || career.bankBalance < price}
-                        onClick={() => props.onBuyClub?.(cl.id)}
+                        disabled={isOwnedByMe || ownedByOther || career.bankBalance < price}
+                        onClick={() => {
+                          props.onBuyClub?.(cl.id);
+                          if (props.token) {
+                            claimGlobalClubOwnershipApi(props.token, {
+                              clubId: cl.id,
+                              clubName: cl.name,
+                              ownerName: career.profile.fullName,
+                            })
+                              .then((res) => setGlobalClubsOwnership(res ?? {}))
+                              .catch(() => {});
+                          }
+                        }}
                         className="w-full min-h-[38px] py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 text-xs font-extrabold"
                       >
-                        {isOwned ? 'ناديك المملوك ✓' : 'شراء وامتلاك النادي'}
+                        {isOwnedByMe
+                          ? 'ناديك المملوك ✓'
+                          : ownedByOther
+                            ? `مملوك لـ ${globalOwner.ownerName}`
+                            : 'شراء وامتلاك النادي'}
                       </button>
                     </div>
                   );
                 })}
               </div>
+
+              {props.onUpdateCareer && (
+                <div className="p-4 rounded-xl bg-[#080d14] border border-sky-500/35 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-sm font-extrabold text-sky-300">
+                      🏗️ تأسيس نادي كرة قدم جديد وبناء ملعبه ولاعبيه
+                    </div>
+                    <span className="text-xs font-mono-num font-bold text-amber-400">التكلفة: $4,500,000</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      value={customClubName}
+                      onChange={(e) => setCustomClubName(e.target.value)}
+                      placeholder="اسم النادي الجديد"
+                      className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      value={customStadiumName}
+                      onChange={(e) => setCustomStadiumName(e.target.value)}
+                      placeholder="اسم الملعب"
+                      className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={customClubColor}
+                        onChange={(e) => setCustomClubColor(e.target.value)}
+                        className="h-9 w-12 rounded bg-slate-900 border border-slate-700"
+                      />
+                      <button
+                        type="button"
+                        disabled={career.bankBalance < 4500000 || !customClubName.trim()}
+                        onClick={() =>
+                          props.onUpdateCareer?.((prev) =>
+                            createCustomClub(prev, customClubName.trim(), customStadiumName.trim() || 'ملعب النخبة', customClubColor)
+                          )
+                        }
+                        className="flex-1 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-extrabold"
+                      >
+                        تأسيس النادي الآن
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
+
+            {/* Company Investments & Total Income Summary */}
+            {props.onUpdateCareer && (
+              <div className="p-5 sm:p-6 rounded-2xl bg-[#0d1522] border border-emerald-500/35 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-extrabold text-white">📈 الاستثمار في الشركات والمشاريع</h3>
+                    <p className="text-xs text-slate-400">
+                      استثمر أموالك في شركات عالمية واحصل على عائد أسبوعي مستمر!
+                    </p>
+                  </div>
+                  <div className="text-xs font-mono-num font-extrabold text-emerald-400">
+                    إجمالي الدخل العام الأسبوعي: +${getTotalWeeklyIncomeBreakdown(career).total.toLocaleString()}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {INVESTABLE_COMPANIES.map((comp) => {
+                    const existing = (career.companyInvestments ?? []).find((c) => c.id === comp.id);
+                    return (
+                      <div key={comp.id} className="p-3.5 rounded-xl bg-[#080d14] border border-slate-800 space-y-2">
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs font-extrabold text-white">{comp.name}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
+                            +{(comp.weeklyReturnRate * 100).toFixed(1)}%/أسبوع
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          الحد الأدنى: ${comp.minInvest.toLocaleString()}
+                          {existing ? ` · مستثمر: $${existing.investedAmount.toLocaleString()}` : ''}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={career.bankBalance < comp.minInvest}
+                          onClick={() =>
+                            props.onUpdateCareer?.((prev) => investInCompany(prev, comp, comp.minInvest))
+                          }
+                          className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold"
+                        >
+                          استثمار ${comp.minInvest.toLocaleString()}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Properties Grid (Houses, Multi-Floor Mansions & 6 Buildable Lands) */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -1633,17 +1856,32 @@ export default function CareerHubView(props: CareerHubViewProps) {
                           ))}
                         </div>
                       </div>
-                    ) : prop.buildType === 'small_house' || prop.buildType === 'luxury_mansion' ? (
-                      <button
-                        onClick={() => props.onSetActiveHouse(prop.id)}
-                        className={`w-full py-2.5 rounded-xl text-xs font-bold ${
-                          isActive
-                            ? 'bg-emerald-950/70 border border-emerald-500 text-emerald-300'
-                            : 'bg-slate-800 hover:bg-slate-700 text-white'
-                        }`}
-                      >
-                        {isActive ? 'السكن الرئيسي الحالي' : 'الانتقال للسكن هنا'}
-                      </button>
+                    ) : prop.buildType === 'small_house' || prop.buildType === 'luxury_mansion' || prop.kind === 'ready_house' ? (
+                      <div className="space-y-1.5">
+                        <button
+                          onClick={() => props.onSetActiveHouse(prop.id)}
+                          className={`w-full py-2.5 rounded-xl text-xs font-bold ${
+                            isActive
+                              ? 'bg-emerald-950/70 border border-emerald-500 text-emerald-300'
+                              : 'bg-slate-800 hover:bg-slate-700 text-white'
+                          }`}
+                        >
+                          {isActive ? 'السكن الرئيسي الحالي' : 'الانتقال للسكن هنا'}
+                        </button>
+                        {!isActive && props.onUpdateCareer && (
+                          <button
+                            type="button"
+                            onClick={() => props.onUpdateCareer?.((prev) => togglePropertyRent(prev, prop.id))}
+                            className={`w-full py-1.5 rounded-lg text-[11px] font-bold border ${
+                              prop.rentedOut
+                                ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                                : 'bg-slate-900 border-slate-700 text-slate-300'
+                            }`}
+                          >
+                            {prop.rentedOut ? 'مؤجّر حالياً (إيقاف الإيجار)' : 'تأجير العقار لكسب دخل أسبوعي'}
+                          </button>
+                        )}
+                      </div>
                     ) : (
                       <div className="text-xs text-emerald-400 font-semibold text-center py-2 bg-[#080d14] rounded-lg">
                         مشروع تجاري نشط ويدر أرباحاً (مبني بالمدينة 3D)
@@ -1857,15 +2095,46 @@ export default function CareerHubView(props: CareerHubViewProps) {
                           ))}
                         </div>
                       </div>
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-bold text-amber-300">اختر قاعة العرس 3D والمهر والعشاء:</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {WEDDING_HALL_TIERS.map((tier) => {
+                            const totalCost = tier.hallCost + tier.dinnerCost + tier.dowryCost;
+                            return (
+                              <button
+                                key={tier.id}
+                                type="button"
+                                onClick={() => setSelectedWeddingTierId(tier.id)}
+                                className={`p-2.5 rounded-xl border text-right text-[11px] ${
+                                  selectedWeddingTierId === tier.id
+                                    ? 'bg-amber-500/20 border-amber-400 text-white'
+                                    : 'bg-slate-900 border-slate-800 text-slate-300'
+                                }`}
+                              >
+                                <div className="font-extrabold">{tier.label}</div>
+                                <div className="text-amber-400 font-mono-num">${totalCost.toLocaleString()}</div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
-                          props.onMarrySpouse(spouseInput);
-                          setFamilyFeedback('مبارك الزواج! ظهرت زوجتك الآن في منزلك 3D.');
+                          const tier = WEDDING_HALL_TIERS.find((t) => t.id === selectedWeddingTierId) ?? WEDDING_HALL_TIERS[0];
+                          const totalCost = tier.hallCost + tier.dinnerCost + tier.dowryCost;
+                          if (props.onUpdateCareer) {
+                            props.onUpdateCareer((prev) =>
+                              marryWithWedding(prev, spouseInput, tier.label, totalCost, tier.dowryCost)
+                            );
+                          } else {
+                            props.onMarrySpouse(spouseInput);
+                          }
+                          setFamilyFeedback('مبارك الزواج! تم تجهيز حفل الزفاف 3D والمهر والقاعة!');
                         }}
                         className="w-full min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
                       >
-                        إتمام الزواج وتكوين العائلة الآن 💍
+                        إتمام الزواج وإقامة العرس 3D 💍
                       </button>
                     </div>
                   )}
@@ -1874,38 +2143,56 @@ export default function CareerHubView(props: CareerHubViewProps) {
                 <div className="space-y-4">
                   <div className="p-4 rounded-xl bg-[#080d14] border border-slate-800 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs text-emerald-400">الزوجة وشريكة الحياة</div>
-                      <div className="text-lg font-bold text-white">{career.family.spouseName}</div>
+                      <div className="text-xs text-emerald-400">
+                        الزوجات ({(career.family.spouses ?? [{ name: career.family.spouseName ?? '' }]).length}/4)
+                      </div>
+                      <div className="text-base font-bold text-white">
+                        {(career.family.spouses ?? []).length > 0
+                          ? (career.family.spouses ?? []).map((s) => s.name).join(' · ')
+                          : career.family.spouseName}
+                      </div>
                       <div className="text-xs text-slate-400">
                         متزوج منذ عمر {career.family.marriageAge ?? 22} سنة · الأبناء: {career.family.children.length}
                       </div>
                     </div>
-                    {!career.family.pendingNewChildPrompt && (
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="text-[11px] px-3 py-1.5 rounded-lg bg-emerald-950/40 border border-emerald-500/30 text-emerald-300">
+                      الأبناء يولدون عشوائياً مع مرور الأسابيع 👶
+                    </div>
+                  </div>
+                  {(career.family.spouses?.length ?? 1) < 4 && props.onUpdateCareer && (
+                    <div className="p-3.5 rounded-xl bg-[#080d14] border border-amber-500/30 space-y-2">
+                      <div className="text-xs font-bold text-amber-300">
+                        💍 زواج إضافي (الحد الأقصى 4 زوجات) مع حفل عرس 3D:
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="text"
+                          value={spouseInput}
+                          onChange={(e) => setSpouseInput(e.target.value)}
+                          placeholder="اسم الزوجة الجديدة"
+                          className="flex-1 min-w-[160px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
+                        />
                         <button
                           type="button"
-                          onClick={() => props.onRequestChild()}
-                          className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold"
+                          onClick={() => {
+                            const tier = WEDDING_HALL_TIERS.find((t) => t.id === selectedWeddingTierId) ?? WEDDING_HALL_TIERS[0];
+                            const totalCost = tier.hallCost + tier.dinnerCost + tier.dowryCost;
+                            props.onUpdateCareer?.((prev) =>
+                              marryWithWedding(prev, spouseInput, tier.label, totalCost, tier.dowryCost)
+                            );
+                            setFamilyFeedback('مبارك الزواج! تم إضافة الزوجة وتجهيز العرس 3D.');
+                          }}
+                          className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold"
                         >
-                          + استقبال مولود (عشوائي)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => props.onRequestChild('boy')}
-                          className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold"
-                        >
-                          + ولد
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => props.onRequestChild('girl')}
-                          className="px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold"
-                        >
-                          + بنت
+                          {(() => {
+                            const tier = WEDDING_HALL_TIERS.find((t) => t.id === selectedWeddingTierId) ?? WEDDING_HALL_TIERS[0];
+                            const totalCost = tier.hallCost + tier.dinnerCost + tier.dowryCost;
+                            return `عقد القران والعرس ($${totalCost.toLocaleString()})`;
+                          })()}
                         </button>
                       </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
                   {career.family.activeFamilyEvent && (
                     <div className="p-3.5 rounded-xl bg-amber-950/35 border border-amber-500/40 space-y-1">
@@ -2035,6 +2322,34 @@ export default function CareerHubView(props: CareerHubViewProps) {
                               {ch.gender === 'girl' ? 'ابنة' : 'ابن'} · طاعة وانضباط: {ch.obedience ?? 75}% ·{' '}
                               {ch.academyClub ?? 'في المنزل'}
                             </div>
+                            {props.onUpdateCareer && !ch.academyTier && (
+                              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                <button
+                                  type="button"
+                                  disabled={career.bankBalance < 15000}
+                                  onClick={() =>
+                                    props.onUpdateCareer?.((prev) =>
+                                      registerChildInAcademy(prev, ch.id, 'neighborhood', 'أكاديمية المدينة', 15000)
+                                    )
+                                  }
+                                  className="px-2 py-1 rounded bg-sky-600/20 border border-sky-500/40 text-sky-300 text-[10px] font-bold"
+                                >
+                                  تسجيل أكاديمية محلية ($15K)
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={career.bankBalance < 65000}
+                                  onClick={() =>
+                                    props.onUpdateCareer?.((prev) =>
+                                      registerChildInAcademy(prev, ch.id, 'pro_youth', 'أكاديمية النخبة العالمية', 65000)
+                                    )
+                                  }
+                                  className="px-2 py-1 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold"
+                                >
+                                  تسجيل أكاديمية نخبة ($65K)
+                                </button>
+                              </div>
+                            )}
                           </div>
                           <div className="text-left font-mono-num">
                             <div className="text-xs font-extrabold text-emerald-400">

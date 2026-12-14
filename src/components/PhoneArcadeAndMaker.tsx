@@ -51,7 +51,7 @@ export function PhoneArcadeGames({
   highScore: number;
   onNewHighScore: (score: number) => void;
 }) {
-  const [selectedGame, setSelectedGame] = useState<'penalty' | 'runner'>('penalty');
+  const [selectedGame, setSelectedGame] = useState<'penalty' | 'runner' | 'fc26'>('penalty');
   const [score, setScore] = useState(0);
   const [lives, setLives] = useState(3);
   const [running, setRunning] = useState(false);
@@ -173,7 +173,7 @@ export function PhoneArcadeGames({
         ctx.stroke();
       };
       raf = requestAnimationFrame(loop);
-    } else {
+    } else if (selectedGame === 'runner') {
       // 2D Mario-style Runner
       let py = 155;
       let pvy = 0;
@@ -258,6 +258,117 @@ export function PhoneArcadeGames({
         }
       };
       raf = requestAnimationFrame(loop);
+    } else if (selectedGame === 'fc26') {
+      let playerX = 65;
+      let playerY = 110;
+      let ballX = 82;
+      let ballY = 110;
+      let ballVx = 0;
+      let ballVy = 0;
+      let oppX = 215;
+      let oppY = 110;
+      let keeperY = 110;
+      let keeperDir = 1;
+      const loop = () => {
+        raf = requestAnimationFrame(loop);
+        ctx.fillStyle = '#0f5132';
+        ctx.fillRect(0, 0, 320, 220);
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(10, 14, 300, 192);
+        ctx.beginPath();
+        ctx.moveTo(160, 14);
+        ctx.lineTo(160, 206);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(160, 110, 26, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(298, 72, 14, 76);
+
+        keeperY += keeperDir * 1.9;
+        if (keeperY > 142 || keeperY < 78) keeperDir *= -1;
+
+        oppX += (playerX + 45 - oppX) * 0.025;
+        oppY += (playerY - oppY) * 0.035;
+
+        if (kickRequestRef.current) {
+          const target = kickRequestRef.current;
+          kickRequestRef.current = null;
+          const dx = target.x - ballX;
+          const dy = target.y - ballY;
+          const len = Math.max(1, Math.hypot(dx, dy));
+          ballVx = (dx / len) * 6.5;
+          ballVy = (dy / len) * 6.5;
+        }
+
+        if (Math.abs(ballVx) > 0.1 || Math.abs(ballVy) > 0.1) {
+          ballX += ballVx;
+          ballY += ballVy;
+          ballVx *= 0.985;
+          ballVy *= 0.985;
+        } else {
+          playerX = Math.min(265, Math.max(25, playerX + 0.9));
+          if (Math.sin(performance.now() * 0.004) > 0) playerY = Math.min(185, playerY + 0.4);
+          else playerY = Math.max(35, playerY - 0.4);
+          ballX = playerX + 14;
+          ballY = playerY;
+        }
+
+        if (ballX >= 294 && ballY >= 72 && ballY <= 148) {
+          if (Math.abs(ballY - keeperY) < 16) {
+            curLives -= 1;
+            setLives(curLives);
+            setStatusText('🧤 تصدى الحارس لتسديدتك في FC!');
+            ballVx = -3;
+            if (curLives <= 0) {
+              setRunning(false);
+              setStatusText(`انتهت مباراة FC! أهدافك: ${curScore}`);
+              return;
+            }
+          } else {
+            curScore += 1;
+            setScore(curScore);
+            setStatusText('⚽ قووول في FC / FIFA! +1');
+            soundFX.playChime();
+            if (curScore > highScore) onNewHighScore(curScore);
+            playerX = 65;
+            playerY = 110;
+            ballVx = 0;
+            ballVy = 0;
+          }
+        } else if (ballX > 318 || ballX < 4 || ballY < 6 || ballY > 214 || Math.hypot(ballX - oppX, ballY - oppY) < 14) {
+          curLives -= 1;
+          setLives(curLives);
+          setStatusText('💨 افتك المدافع الكرة!');
+          playerX = 65;
+          playerY = 110;
+          ballVx = 0;
+          ballVy = 0;
+          if (curLives <= 0) {
+            setRunning(false);
+            setStatusText(`انتهت مباراة FC! أهدافك: ${curScore}`);
+            return;
+          }
+        }
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(playerX, playerY, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(oppX, oppY, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(292, keeperY - 12, 8, 24);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ballX, ballY, 6, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      raf = requestAnimationFrame(loop);
     }
 
     return () => cancelAnimationFrame(raf);
@@ -265,18 +376,18 @@ export function PhoneArcadeGames({
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/55 border border-white/10">
+      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/55 border border-white/10">
         <button
           type="button"
           onClick={() => {
             setRunning(false);
             setSelectedGame('penalty');
           }}
-          className={`py-1.5 rounded-lg text-xs font-extrabold ${
+          className={`py-1.5 rounded-lg text-[11px] font-extrabold ${
             selectedGame === 'penalty' ? 'bg-emerald-600 text-white' : 'text-slate-300'
           }`}
         >
-          ⚽ ركلات الترجيح 2D
+          ⚽ ركلات الترجيح
         </button>
         <button
           type="button"
@@ -284,11 +395,23 @@ export function PhoneArcadeGames({
             setRunning(false);
             setSelectedGame('runner');
           }}
-          className={`py-1.5 rounded-lg text-xs font-extrabold ${
+          className={`py-1.5 rounded-lg text-[11px] font-extrabold ${
             selectedGame === 'runner' ? 'bg-sky-600 text-white' : 'text-slate-300'
           }`}
         >
-          🏃 مغامرة البطل 2D
+          🏃 مغامرة البطل
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRunning(false);
+            setSelectedGame('fc26');
+          }}
+          className={`py-1.5 rounded-lg text-[11px] font-extrabold ${
+            selectedGame === 'fc26' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
+          }`}
+        >
+          🎮 FC / FIFA
         </button>
       </div>
 
@@ -305,7 +428,7 @@ export function PhoneArcadeGames({
           height={220}
           onClick={(e) => {
             if (!running) return;
-            if (selectedGame === 'penalty') {
+            if (selectedGame === 'penalty' || selectedGame === 'fc26') {
               const rect = e.currentTarget.getBoundingClientRect();
               const x = ((e.clientX - rect.left) / rect.width) * 320;
               const y = ((e.clientY - rect.top) / rect.height) * 220;

@@ -77,9 +77,12 @@ import {
   DEFAULT_INSTALLED_APPS,
   DEFAULT_NPC_CONTACTS,
   getClubById,
+  getTotalWeeklyIncomeBreakdown,
   getWeeklyPassiveIncome,
   isTransferWindowOpen,
   normalizePhoneDigits,
+  payBill,
+  toggleSubscription,
 } from '../engine/careerLogic';
 import type { ActiveCallSession } from '../hooks/usePhoneSocket';
 import {
@@ -127,6 +130,7 @@ interface PhoneModalProps {
   onOpenAdminPanel?: () => void;
   locationLabel?: string;
   myAccountId?: string;
+  onUpdateCareer?: (updater: (prev: CareerState) => CareerState) => void;
 }
 
 interface AppCatalogEntry {
@@ -277,6 +281,7 @@ export default function PhoneModal({
   onPostSocial,
   onResolveSocialDilemma,
   onUpdatePhoneState,
+  onUpdateCareer,
   onWatchVideoReward,
   isAdmin = false,
   onOpenAdminPanel,
@@ -1389,6 +1394,30 @@ export default function PhoneModal({
                     <Download className="w-4 h-4 text-sky-300 shrink-0" />
                   </button>
                 )}
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRoute('bank')}
+                    className="p-2 rounded-xl bg-amber-500/20 border border-amber-400/35 text-[10px] font-extrabold text-amber-200 text-center"
+                  >
+                    ⏰ المنبهات ({(phoneState.alarms ?? []).filter((a) => a.enabled).length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRoute('bank')}
+                    className="p-2 rounded-xl bg-rose-500/20 border border-rose-400/35 text-[10px] font-extrabold text-rose-200 text-center"
+                  >
+                    🧾 الفواتير ({(career.pendingBills ?? []).filter((b) => !b.paid).length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRoute('bank')}
+                    className="p-2 rounded-xl bg-sky-500/20 border border-sky-400/35 text-[10px] font-extrabold text-sky-200 text-center"
+                  >
+                    💻 الأعمال & TV
+                  </button>
+                </div>
               </div>
 
               {/* Frosted Glass Bottom Dock */}
@@ -4454,6 +4483,118 @@ export default function PhoneModal({
                     ${career.contract.goalBonus.toLocaleString()}
                   </span>
                 </div>
+              </div>
+
+              {/* Alarms */}
+              <div className="p-3.5 rounded-2xl bg-black/55 border border-amber-500/35 space-y-2 text-xs">
+                <div className="font-extrabold text-amber-300">⏰ منبهات الجوال (تمنع التأخر عن المباراة)</div>
+                {(phoneState.alarms ?? [
+                  { id: 'al1', time: '06:30', label: 'منبه التمرين والمباراة المبكر', enabled: true },
+                  { id: 'al2', time: '08:00', label: 'منبه الصباح', enabled: false },
+                ]).map((al) => (
+                  <div key={al.id} className="flex items-center justify-between p-2 rounded-xl bg-slate-900/70">
+                    <div>
+                      <div className="font-bold text-white">{al.time} — {al.label}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdatePhoneState((ps) => {
+                          const base = ps.alarms ?? [
+                            { id: 'al1', time: '06:30', label: 'منبه التمرين والمباراة المبكر', enabled: true },
+                            { id: 'al2', time: '08:00', label: 'منبه الصباح', enabled: false },
+                          ];
+                          return {
+                            ...ps,
+                            alarms: base.map((item) =>
+                              item.id === al.id ? { ...item, enabled: !item.enabled } : item
+                            ),
+                          };
+                        })
+                      }
+                      className={`px-2.5 py-1 rounded-lg font-bold ${
+                        al.enabled ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {al.enabled ? 'مفعّل ✓' : 'معطّل'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Subscriptions */}
+              {onUpdateCareer && (
+                <div className="p-3.5 rounded-2xl bg-black/55 border border-sky-500/35 space-y-2 text-xs">
+                  <div className="font-extrabold text-sky-300">📺 الاشتراكات الرقمية</div>
+                  {[
+                    { key: 'beinSports' as const, label: 'beIN SPORTS (مباريات وبث مباشر)', cost: 250 },
+                    { key: 'netflix' as const, label: 'Netflix (أفلام ومسلسلات على TV)', cost: 180 },
+                    { key: 'youtubePremium' as const, label: 'YouTube Premium (بدون إعلانات)', cost: 120 },
+                  ].map((sub) => {
+                    const active = Boolean(career.subscriptions?.[sub.key]);
+                    return (
+                      <div key={sub.key} className="flex items-center justify-between p-2 rounded-xl bg-slate-900/70">
+                        <div>
+                          <div className="font-bold text-white">{sub.label}</div>
+                          <div className="text-[10px] text-amber-400">${sub.cost}/أسبوع</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateCareer?.((prev) => toggleSubscription(prev, sub.key, sub.cost))}
+                          className={`px-2.5 py-1 rounded-lg font-bold ${
+                            active ? 'bg-emerald-600 text-white' : 'bg-sky-600 text-white'
+                          }`}
+                        >
+                          {active ? 'مشترك ✓' : 'اشتراك'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Bills */}
+              {onUpdateCareer && (
+                <div className="p-3.5 rounded-2xl bg-black/55 border border-rose-500/35 space-y-2 text-xs">
+                  <div className="font-extrabold text-rose-300">🧾 الفواتير المستحقة</div>
+                  {(career.pendingBills ?? []).filter((b) => !b.paid).length === 0 ? (
+                    <div className="text-slate-400">لا توجد فواتير غير مدفوعة حالياً ✓</div>
+                  ) : (
+                    (career.pendingBills ?? [])
+                      .filter((b) => !b.paid)
+                      .map((bill) => (
+                        <div key={bill.id} className="flex items-center justify-between p-2 rounded-xl bg-slate-900/70">
+                          <div>
+                            <div className="font-bold text-white">{bill.title}</div>
+                            <div className="text-[10px] text-rose-300">${bill.amount.toLocaleString()}</div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={career.bankBalance < bill.amount}
+                            onClick={() => onUpdateCareer?.((prev) => payBill(prev, bill.id))}
+                            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 text-white font-bold"
+                          >
+                            دفع
+                          </button>
+                        </div>
+                      ))
+                  )}
+                </div>
+              )}
+
+              {/* PC / Laptop Business Organizer */}
+              <div className="p-3.5 rounded-2xl bg-black/55 border border-purple-500/35 space-y-1.5 text-xs">
+                <div className="font-extrabold text-purple-300">💻 منظم الأعمال (PC / لابتوب)</div>
+                {(career.electronicsOwned ?? []).some((e) => e === 'gaming_pc' || e === 'laptop') ? (
+                  <div className="space-y-1 text-[11px] text-slate-200">
+                    <div>صافي الدخل الأسبوعي العام: <strong className="text-emerald-400">+${getTotalWeeklyIncomeBreakdown(career).total.toLocaleString()}</strong></div>
+                    <div>الأندية المملوكة: <strong className="text-amber-300">{career.ownedClubs?.length ?? (career.clubOwnership ? 1 : 0)}</strong> · الشركات المستثمر فيها: <strong className="text-sky-300">{career.companyInvestments?.length ?? 0}</strong></div>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-400">
+                    اشترِ PC أو لابتوب من متجر الإلكترونيات في الساحة لتفعيل منظم الأعمال الكامل!
+                  </div>
+                )}
               </div>
             </div>
           )}
