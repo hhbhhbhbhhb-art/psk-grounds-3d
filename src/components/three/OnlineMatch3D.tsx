@@ -55,6 +55,7 @@ const ONLINE_RULE_BADGE: Record<OnlineMatchRule, string> = {
 interface OnlineMatch3DProps {
   room: OnlineRoomState;
   match: OnlineMatchSnapshot;
+  liveMatchRef?: { current: OnlineMatchSnapshot | null };
   myAccountId: string;
   isHost: boolean;
   onSendInput: (payload: {
@@ -78,6 +79,7 @@ const HALF_L = PITCH_L / 2;
 export default function OnlineMatch3D({
   room,
   match,
+  liveMatchRef,
   myAccountId,
   isHost,
   onSendInput,
@@ -87,7 +89,7 @@ export default function OnlineMatch3D({
 }: OnlineMatch3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const matchRef = useRef<OnlineMatchSnapshot>(match);
-  matchRef.current = match;
+  matchRef.current = liveMatchRef?.current ?? match;
 
   const sendInputRef = useRef(onSendInput);
   sendInputRef.current = onSendInput;
@@ -396,7 +398,7 @@ export default function OnlineMatch3D({
         }
       }
 
-      const cur = matchRef.current;
+      const cur = liveMatchRef?.current ?? matchRef.current;
       ball.position.x = THREE.MathUtils.damp(ball.position.x, cur.ball.x, 16, dt);
       ball.position.y = THREE.MathUtils.damp(ball.position.y, cur.ball.y, 16, dt);
       ball.position.z = THREE.MathUtils.damp(ball.position.z, cur.ball.z, 16, dt);
