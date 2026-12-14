@@ -13,6 +13,9 @@ import type {
   DirectChatMessage,
   GameSuggestion,
   GroundsRemotePlayer,
+  InGameInstagramPost,
+  InGameYouTubeChannel,
+  InGameYouTubeVideo,
   LeagueStandingRow,
   MysteryBoostType,
   OnlineActorSnapshot,
@@ -33,6 +36,9 @@ import type {
   SpecialAdminClub,
   SpecialMatchSchedule,
   SuggestionCategory,
+  WhatsAppGroup,
+  WhatsAppGroupMember,
+  WhatsAppGroupMessage,
   SuggestionChatMessage,
   WeatherCondition,
 } from './src/types/career.ts';
@@ -119,6 +125,10 @@ interface PersistedDatabase {
   houseSocial: Record<string, HouseSocialRecord>;
   specialClubs?: SpecialAdminClub[];
   specialMatches?: SpecialMatchSchedule[];
+  youtubeChannels?: InGameYouTubeChannel[];
+  youtubeVideos?: InGameYouTubeVideo[];
+  instagramPosts?: InGameInstagramPost[];
+  whatsappGroups?: WhatsAppGroup[];
 }
 
 function loadDatabase(): PersistedDatabase {
@@ -142,6 +152,10 @@ function loadDatabase(): PersistedDatabase {
           parsed.houseSocial && typeof parsed.houseSocial === 'object' ? parsed.houseSocial : {},
         specialClubs: loadedClubs,
         specialMatches: Array.isArray(parsed.specialMatches) ? parsed.specialMatches : [],
+        youtubeChannels: Array.isArray(parsed.youtubeChannels) ? parsed.youtubeChannels : [],
+        youtubeVideos: Array.isArray(parsed.youtubeVideos) ? parsed.youtubeVideos : [],
+        instagramPosts: Array.isArray(parsed.instagramPosts) ? parsed.instagramPosts : [],
+        whatsappGroups: Array.isArray(parsed.whatsappGroups) ? parsed.whatsappGroups : [],
       };
     }
   } catch {
@@ -155,6 +169,10 @@ function loadDatabase(): PersistedDatabase {
     houseSocial: {},
     specialClubs: DEFAULT_SPECIAL_CLUBS,
     specialMatches: [],
+    youtubeChannels: [],
+    youtubeVideos: [],
+    instagramPosts: [],
+    whatsappGroups: [],
   };
 }
 
@@ -1757,7 +1775,7 @@ function handleOnlinePlayerAction(
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '4mb' }));
+  app.use(express.json({ limit: '16mb' }));
 
   // --- API ROUTES ---
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -3273,6 +3291,314 @@ async function startServer() {
     res.status(201).json({ message: msgObj });
   });
 
+  // --- IN-GAME YOUTUBE CHANNELS, UPLOADS & IN-GAME INSTAGRAM MEDIA (IN-GAME ONLY) ---
+  app.get('/api/social/feed', requireAuth, (_req: AuthedRequest, res: Response) => {
+    res.json({
+      channels: db.youtubeChannels ?? [],
+      videos: (db.youtubeVideos ?? []).slice(0, 60),
+      instagramPosts: (db.instagramPosts ?? []).slice(0, 60),
+    });
+  });
+
+  app.post('/api/social/youtube/channel', requireAuth, (req: AuthedRequest, res: Response) => {
+    const acc = req.auth?.sub ? db.accounts.find((a) => a.id === req.auth?.sub) : undefined;
+    if (!acc) {
+      res.status(401).json({ error: 'جلسة غير صالحة.' });
+      return;
+    }
+    const body = req.body as { name?: unknown; handle?: unknown; description?: unknown };
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 50) : '';
+    if (!name) {
+      res.status(400).json({ error: 'اكتب اسم القناة أولاً.' });
+      return;
+    }
+    const rawHandle = typeof body?.handle === 'string' ? body.handle.trim() : '';
+    const cleanHandle = (rawHandle || `@${name.replace(/\s+/g, '_')}`).slice(0, 32);
+    const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 200) : '';
+    if (!db.youtubeChannels) db.youtubeChannels = [];
+    let ch = db.youtubeChannels.find((c) => c.accountId === acc.id);
+    if (!ch) {
+      ch = {
+        accountId: acc.id,
+        name,
+        handle: cleanHandle.startsWith('@') ? cleanHandle : `@${cleanHandle}`,
+        description,
+        subscribers: 1,
+        createdAt: new Date().toISOString(),
+      };
+      db.youtubeChannels.unshift(ch);
+    } else {
+      ch.name = name;
+      ch.handle = cleanHandle.startsWith('@') ? cleanHandle : `@${cleanHandle}`;
+      ch.description = description;
+    }
+    saveDatabase(db);
+    res.json({ channel: ch });
+  });
+
+  app.post('/api/social/youtube/upload', requireAuth, (req: AuthedRequest, res: Response) => {
+    const acc = req.auth?.sub ? db.accounts.find((a) => a.id === req.auth?.sub) : undefined;
+    if (!acc) {
+      res.status(401).json({ error: 'جلسة غير صالحة.' });
+      return;
+    }
+    const body = req.body as {
+      title?: unknown;
+      description?: unknown;
+      thumbnailUrl?: unknown;
+      videoUrl?: unknown;
+      duration?: unknown;
+    };
+    const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 90) : '';
+    if (!title) {
+      res.status(400).json({ error: 'اكتب عنوان الفيديو أولاً.' });
+      return;
+    }
+    const activeCareer = acc.careers.find((c) => c.id === acc.activeCareerId) ?? acc.careers[0];
+    if (!db.youtubeChannels) db.youtubeChannels = [];
+    let ch = db.youtubeChannels.find((c) => c.accountId === acc.id);
+    if (!ch) {
+      const chName = activeCareer?.profile.fullName || acc.displayName;
+      ch = {
+        accountId: acc.id,
+        name: chName,
+        handle: `@${chName.replace(/\s+/g, '_')}`,
+        description: 'قناة لاعب في PSK Grounds 3D',
+        subscribers: 1,
+        createdAt: new Date().toISOString(),
+      };
+      db.youtubeChannels.unshift(ch);
+    }
+    const videoUrl =
+      typeof body?.videoUrl === 'string' &&
+      (body.videoUrl.startsWith('data:video/') || body.videoUrl.startsWith('/videos/'))
+        ? body.videoUrl
+        : undefined;
+    const thumbnailUrl =
+      typeof body?.thumbnailUrl === 'string' && body.thumbnailUrl.startsWith('data:image/')
+        ? body.thumbnailUrl
+        : undefined;
+
+    if (!videoUrl && !thumbnailUrl) {
+      res.status(400).json({ error: 'اختر فيديو أو صورة مصغرة للنشر في يوتيوب اللعبة.' });
+      return;
+    }
+
+    const vid: InGameYouTubeVideo = {
+      id: `igyt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      accountId: acc.id,
+      channelName: ch.name,
+      channelHandle: ch.handle,
+      title,
+      description: typeof body?.description === 'string' ? body.description.trim().slice(0, 240) : '',
+      thumbnailUrl,
+      videoUrl,
+      duration: typeof body?.duration === 'string' && body.duration.trim() ? body.duration.trim() : '00:30',
+      views: 1,
+      likes: 0,
+      createdAt: new Date().toISOString(),
+    };
+    if (!db.youtubeVideos) db.youtubeVideos = [];
+    db.youtubeVideos.unshift(vid);
+    if (db.youtubeVideos.length > 80) {
+      db.youtubeVideos = db.youtubeVideos.slice(0, 80);
+    }
+    saveDatabase(db);
+    res.status(201).json({ video: vid, channel: ch });
+  });
+
+  app.post('/api/social/instagram/upload', requireAuth, (req: AuthedRequest, res: Response) => {
+    const acc = req.auth?.sub ? db.accounts.find((a) => a.id === req.auth?.sub) : undefined;
+    if (!acc) {
+      res.status(401).json({ error: 'جلسة غير صالحة.' });
+      return;
+    }
+    const body = req.body as { caption?: unknown; mediaType?: unknown; mediaUrl?: unknown };
+    const mediaUrl = typeof body?.mediaUrl === 'string' ? body.mediaUrl : '';
+    const mediaType = body?.mediaType === 'video' ? 'video' : 'image';
+    if (!mediaUrl || (!mediaUrl.startsWith('data:image/') && !mediaUrl.startsWith('data:video/') && !mediaUrl.startsWith('/videos/'))) {
+      res.status(400).json({ error: 'اختر صورة أو فيديو صالحاً للنشر.' });
+      return;
+    }
+    const activeCareer = acc.careers.find((c) => c.id === acc.activeCareerId) ?? acc.careers[0];
+    const authorName = activeCareer?.profile.fullName || acc.displayName;
+    const post: InGameInstagramPost = {
+      id: `igp_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      accountId: acc.id,
+      authorName,
+      handle: `@${authorName.replace(/\s+/g, '_')}`,
+      caption: typeof body?.caption === 'string' ? body.caption.trim().slice(0, 250) : '',
+      mediaType,
+      mediaUrl,
+      likes: 0,
+      createdAt: new Date().toISOString(),
+    };
+    if (!db.instagramPosts) db.instagramPosts = [];
+    db.instagramPosts.unshift(post);
+    if (db.instagramPosts.length > 80) {
+      db.instagramPosts = db.instagramPosts.slice(0, 80);
+    }
+    saveDatabase(db);
+    res.status(201).json({ post });
+  });
+
+  // --- WHATSAPP MULTI-MEMBER GROUPS ---
+  app.get('/api/whatsapp/groups', requireAuth, (req: AuthedRequest, res: Response) => {
+    const acc = req.auth?.sub ? db.accounts.find((a) => a.id === req.auth?.sub) : undefined;
+    if (!acc) {
+      res.status(401).json({ error: 'جلسة غير صالحة.' });
+      return;
+    }
+    const myGroups = (db.whatsappGroups ?? []).filter(
+      (g) => g.creatorAccountId === acc.id || g.members.some((m) => m.accountId === acc.id)
+    );
+    res.json({ groups: myGroups });
+  });
+
+  app.post('/api/whatsapp/groups', requireAuth, (req: AuthedRequest, res: Response) => {
+    ensureAllCareerPhoneNumbers();
+    const acc = req.auth?.sub ? db.accounts.find((a) => a.id === req.auth?.sub) : undefined;
+    if (!acc) {
+      res.status(401).json({ error: 'جلسة غير صالحة.' });
+      return;
+    }
+    const body = req.body as { name?: unknown; memberPhoneNumbers?: unknown };
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 50) : '';
+    if (!name) {
+      res.status(400).json({ error: 'اكتب اسم القروب أولاً.' });
+      return;
+    }
+    const creatorCareer = acc.careers.find((c) => c.id === acc.activeCareerId) ?? acc.careers[0];
+    const members: WhatsAppGroupMember[] = [
+      {
+        accountId: acc.id,
+        name: creatorCareer?.profile.fullName || acc.displayName,
+        phoneNumber: creatorCareer?.phoneNumber ?? '',
+      },
+    ];
+    const rawPhones = Array.isArray(body?.memberPhoneNumbers) ? body.memberPhoneNumbers : [];
+    for (const rawNum of rawPhones) {
+      if (typeof rawNum !== 'string' || !rawNum.trim()) continue;
+      const found = findCareerByPhoneNumber(rawNum);
+      if (found && !members.some((m) => m.accountId === found.account.id)) {
+        members.push({
+          accountId: found.account.id,
+          name: found.career.profile.fullName,
+          phoneNumber: found.career.phoneNumber ?? rawNum.trim(),
+        });
+      }
+    }
+    const group: WhatsAppGroup = {
+      id: `wag_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      name,
+      creatorAccountId: acc.id,
+      members,
+      messages: [
+        {
+          id: `wagm_${Date.now()}`,
+          groupId: '',
+          senderAccountId: 'system',
+          senderName: 'النظام',
+          text: `أنشأ ${creatorCareer?.profile.fullName || acc.displayName} قروب "${name}" (${members.length} أعضاء).`,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      createdAt: new Date().toISOString(),
+    };
+    group.messages[0].groupId = group.id;
+    if (!db.whatsappGroups) db.whatsappGroups = [];
+    db.whatsappGroups.unshift(group);
+    saveDatabase(db);
+    for (const m of members) {
+      if (m.accountId !== acc.id) {
+        sendToAccountSockets(m.accountId, { type: 'whatsapp:group_updated', group });
+      }
+    }
+    res.status(201).json({ group });
+  });
+
+  app.post('/api/whatsapp/groups/:groupId/members', requireAuth, (req: AuthedRequest, res: Response) => {
+    ensureAllCareerPhoneNumbers();
+    const acc = req.auth?.sub ? db.accounts.find((a) => a.id === req.auth?.sub) : undefined;
+    if (!acc) {
+      res.status(401).json({ error: 'جلسة غير صالحة.' });
+      return;
+    }
+    const group = (db.whatsappGroups ?? []).find((g) => g.id === req.params.groupId);
+    if (!group || !group.members.some((m) => m.accountId === acc.id)) {
+      res.status(404).json({ error: 'القروب غير موجود.' });
+      return;
+    }
+    const phone = typeof (req.body as { phoneNumber?: unknown })?.phoneNumber === 'string'
+      ? String((req.body as { phoneNumber: string }).phoneNumber).trim()
+      : '';
+    const found = findCareerByPhoneNumber(phone);
+    if (!found) {
+      res.status(404).json({ error: 'لم يتم العثور على لاعب بهذا الرقم.' });
+      return;
+    }
+    if (!group.members.some((m) => m.accountId === found.account.id)) {
+      group.members.push({
+        accountId: found.account.id,
+        name: found.career.profile.fullName,
+        phoneNumber: found.career.phoneNumber ?? phone,
+      });
+      group.messages.push({
+        id: `wagm_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
+        groupId: group.id,
+        senderAccountId: 'system',
+        senderName: 'النظام',
+        text: `انضم ${found.career.profile.fullName} إلى القروب.`,
+        createdAt: new Date().toISOString(),
+      });
+      saveDatabase(db);
+      for (const m of group.members) {
+        sendToAccountSockets(m.accountId, { type: 'whatsapp:group_updated', group });
+      }
+    }
+    res.json({ group });
+  });
+
+  app.post('/api/whatsapp/groups/:groupId/messages', requireAuth, (req: AuthedRequest, res: Response) => {
+    const acc = req.auth?.sub ? db.accounts.find((a) => a.id === req.auth?.sub) : undefined;
+    if (!acc) {
+      res.status(401).json({ error: 'جلسة غير صالحة.' });
+      return;
+    }
+    const group = (db.whatsappGroups ?? []).find((g) => g.id === req.params.groupId);
+    if (!group || !group.members.some((m) => m.accountId === acc.id)) {
+      res.status(404).json({ error: 'القروب غير موجود.' });
+      return;
+    }
+    const text = typeof (req.body as { text?: unknown })?.text === 'string'
+      ? String((req.body as { text: string }).text).trim().slice(0, 500)
+      : '';
+    if (!text) {
+      res.status(400).json({ error: 'اكتب نص الرسالة.' });
+      return;
+    }
+    const senderCareer = acc.careers.find((c) => c.id === acc.activeCareerId) ?? acc.careers[0];
+    const msgObj: WhatsAppGroupMessage = {
+      id: `wagm_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      groupId: group.id,
+      senderAccountId: acc.id,
+      senderName: senderCareer?.profile.fullName || acc.displayName,
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    group.messages.push(msgObj);
+    if (group.messages.length > 200) {
+      group.messages = group.messages.slice(-200);
+    }
+    saveDatabase(db);
+    for (const m of group.members) {
+      if (m.accountId !== acc.id) {
+        sendToAccountSockets(m.accountId, { type: 'whatsapp:group_updated', group });
+      }
+    }
+    res.status(201).json({ message: msgObj, group });
+  });
+
   // House Social Likes & Star Ratings (persisted in store.json)
   app.post('/api/grounds/house/interact', requireAuth, (req: AuthedRequest, res: Response) => {
     const acc = req.auth?.sub ? db.accounts.find((a) => a.id === req.auth?.sub) : undefined;
@@ -3450,7 +3776,14 @@ async function startServer() {
       // --- THE GROUNDS 3D OPEN-WORLD SOCIAL MULTIPLAYER ---
       if (msg.type === 'grounds:join' || msg.type === 'grounds:update') {
         const careerId = typeof msg.careerId === 'string' ? msg.careerId : acc.activeCareerId ?? '';
-        const career = acc.careers.find((c) => c.id === careerId) ?? acc.careers[0];
+        let career = acc.careers.find((c) => c.id === careerId) ?? acc.careers[0];
+        if (!career && msg.careerSnapshot && typeof (msg.careerSnapshot as { id?: unknown }).id === 'string') {
+          const snap = msg.careerSnapshot as StoredAccount['careers'][number];
+          acc.careers.push(snap);
+          acc.activeCareerId = snap.id;
+          saveDatabase(db);
+          career = snap;
+        }
         if (!career) return;
         client.inGrounds = true;
         const activeHouse =
@@ -3671,7 +4004,14 @@ async function startServer() {
 
       if (msg.type === 'room:create') {
         const careerId = typeof msg.careerId === 'string' ? msg.careerId : acc.activeCareerId ?? '';
-        const career = acc.careers.find((c) => c.id === careerId) ?? acc.careers[0];
+        let career = acc.careers.find((c) => c.id === careerId) ?? acc.careers[0];
+        if (!career && msg.careerSnapshot && typeof (msg.careerSnapshot as { id?: unknown }).id === 'string') {
+          const snap = msg.careerSnapshot as StoredAccount['careers'][number];
+          acc.careers.push(snap);
+          acc.activeCareerId = snap.id;
+          saveDatabase(db);
+          career = snap;
+        }
         if (!career) {
           ws.send(JSON.stringify({ type: 'error', error: 'أنشئ مسيرة أولاً قبل دخول الأونلاين.' }));
           return;
@@ -3777,7 +4117,14 @@ async function startServer() {
           return;
         }
         const careerId = typeof msg.careerId === 'string' ? msg.careerId : acc.activeCareerId ?? '';
-        const career = acc.careers.find((c) => c.id === careerId) ?? acc.careers[0];
+        let career = acc.careers.find((c) => c.id === careerId) ?? acc.careers[0];
+        if (!career && msg.careerSnapshot && typeof (msg.careerSnapshot as { id?: unknown }).id === 'string') {
+          const snap = msg.careerSnapshot as StoredAccount['careers'][number];
+          acc.careers.push(snap);
+          acc.activeCareerId = snap.id;
+          saveDatabase(db);
+          career = snap;
+        }
         if (!career) {
           ws.send(JSON.stringify({ type: 'error', error: 'أنشئ مسيرة أولاً قبل دخول الأونلاين.' }));
           return;
