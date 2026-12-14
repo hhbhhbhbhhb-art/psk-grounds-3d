@@ -28,6 +28,7 @@ export function createPlayerModel(options: {
   heightCm?: number;
   maxAniso?: number;
   highlightRingColor?: string;
+  outfitName?: string | null;
 }): PlayerRig {
   const {
     appearance,
@@ -37,7 +38,13 @@ export function createPlayerModel(options: {
     heightCm = 179,
     maxAniso = 4,
     highlightRingColor,
+    outfitName = null,
   } = options;
+  const isCasualOutfit = Boolean(outfitName && outfitName.trim().length > 0);
+  const isThobeOrBisht = Boolean(outfitName && (outfitName.includes('ثوب') || outfitName.includes('بشت')));
+  const isBisht = Boolean(outfitName && outfitName.includes('بشت'));
+  const isSuit = Boolean(outfitName && (outfitName.includes('بدلة') || outfitName.includes('توكسيدو')));
+  const isTopOnlyCasual = Boolean(outfitName && (outfitName.includes('هودي') || outfitName.includes('جاكيت') || outfitName.includes('بولو')));
 
   const scaleFactor = THREE.MathUtils.clamp(heightCm / 179, 0.92, 1.1);
   const root = new THREE.Group();
@@ -70,10 +77,16 @@ export function createPlayerModel(options: {
     metalness: 0.05,
   });
   const shortsMat = new THREE.MeshStandardMaterial({
-    color: secondaryColor,
+    color: isCasualOutfit
+      ? isTopOnlyCasual
+        ? '#1e293b'
+        : primaryColor
+      : secondaryColor,
     roughness: 0.65,
     metalness: 0.04,
   });
+  const legSkinOrPantsMat = isCasualOutfit ? shortsMat : skinMat;
+  const legSockOrPantsMat = isCasualOutfit ? shortsMat : jerseyMat;
   const bootMat = new THREE.MeshStandardMaterial({
     color: appearance.bootColor,
     roughness: 0.28,
@@ -131,24 +144,24 @@ export function createPlayerModel(options: {
     shortsLeg.castShadow = true;
     legPivot.add(shortsLeg);
 
-    // Sculpted thigh
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.102, 0.086, 0.26, 14), skinMat);
+    // Sculpted thigh (or full pants when wearing casual outfit)
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.114, 0.104, 0.26, 14), legSkinOrPantsMat);
     thigh.position.y = -0.25;
     thigh.castShadow = true;
     legPivot.add(thigh);
 
     // Knee joint
-    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.086, 12, 10), skinMat);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), legSkinOrPantsMat);
     knee.position.y = -0.37;
     legPivot.add(knee);
 
     // Sock cuff stripe
-    const sockCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.085, 0.055, 14), shortsMat);
+    const sockCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.094, 0.055, 14), shortsMat);
     sockCuff.position.y = -0.41;
     legPivot.add(sockCuff);
 
-    // Sock / Calf
-    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.064, 0.33, 14), jerseyMat);
+    // Sock / Calf / Lower Trouser
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.078, 0.33, 14), legSockOrPantsMat);
     sock.position.y = -0.58;
     sock.castShadow = true;
     legPivot.add(sock);
@@ -253,7 +266,10 @@ export function createPlayerModel(options: {
     sleeveTrim.rotation.z = sideSign * 0.14;
     armPivot.add(sleeveTrim);
 
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.053, 0.27, 8, 12), skinMat);
+    const forearm = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.058, 0.27, 8, 12),
+      isCasualOutfit ? jerseyMat : skinMat
+    );
     forearm.position.set(sideSign * 0.055, -0.34, 0);
     forearm.castShadow = true;
     armPivot.add(forearm);
@@ -269,6 +285,36 @@ export function createPlayerModel(options: {
   const leftArm = buildArm(-0.295, -1);
   const rightArm = buildArm(0.295, 1);
   torsoGroup.add(leftArm, rightArm);
+
+  if (isThobeOrBisht) {
+    const robeSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.33, 0.72, 16),
+      jerseyMat
+    );
+    robeSkirt.position.set(0, -0.34, 0);
+    robeSkirt.castShadow = true;
+    torsoGroup.add(robeSkirt);
+    if (isBisht) {
+      const goldTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 1.05, 0.28),
+        new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.65, roughness: 0.25 })
+      );
+      goldTrim.position.set(0, -0.05, 0.04);
+      torsoGroup.add(goldTrim);
+    }
+  } else if (isSuit) {
+    const whiteShirt = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.38, 0.28),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.5 })
+    );
+    whiteShirt.position.set(0, 0.32, 0.04);
+    const tie = new THREE.Mesh(
+      new THREE.BoxGeometry(0.045, 0.32, 0.3),
+      new THREE.MeshStandardMaterial({ color: '#be123c', roughness: 0.4 })
+    );
+    tie.position.set(0, 0.3, 0.05);
+    torsoGroup.add(whiteShirt, tie);
+  }
 
   // Head Group
   const headGroup = new THREE.Group();
