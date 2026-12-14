@@ -3161,15 +3161,18 @@ export function buyElectronicOrFurniture(
   const state = normalizeCareerState(stateRaw);
   if (state.bankBalance < price) return state;
   const owned = state.electronicsOwned ?? [];
-  const nextFurniture = isFurniture
+  const shouldPlaceFurniture = isFurniture || itemId === 'gaming_pc';
+  const furnKind = itemId === 'gaming_pc' ? 'gaming_pc_setup' : itemId;
+  const furnName = itemId === 'gaming_pc' ? 'طاولة وكرسي وبي سي احترافي' : name;
+  const nextFurniture = shouldPlaceFurniture
     ? [
         ...(state.houseFurniture ?? []),
         {
           id: `furn_${Date.now()}`,
-          kind: itemId,
-          name,
-          x: -2 + ((state.houseFurniture?.length ?? 0) % 4) * 1.4,
-          z: 1.5,
+          kind: furnKind,
+          name: furnName,
+          x: 0,
+          z: 0,
           rotY: 0,
         },
       ]
@@ -3179,6 +3182,7 @@ export function buyElectronicOrFurniture(
     bankBalance: state.bankBalance - price,
     electronicsOwned: owned.includes(itemId) ? owned : [...owned, itemId],
     houseFurniture: nextFurniture,
+    equippedWatch: itemId === 'smartwatch' ? true : state.equippedWatch,
   };
 }
 
@@ -3199,7 +3203,7 @@ export function buyBedUpgrade(
 
 export function buyClothingItem(
   stateRaw: CareerState,
-  item: { name: string; target: 'player' | 'spouse' | 'kids'; color: string; price: number }
+  item: { id?: string; name: string; target: 'player' | 'spouse' | 'kids'; color: string; price: number }
 ): CareerState {
   const state = normalizeCareerState(stateRaw);
   if (state.bankBalance < item.price) return state;
@@ -3213,7 +3217,7 @@ export function buyClothingItem(
     },
     wardrobe: [
       ...(state.wardrobe ?? []),
-      { id: `cl_${Date.now()}`, name: item.name, target: item.target, color: item.color },
+      { id: item.id ?? `cl_${Date.now()}`, name: item.name, target: item.target, color: item.color },
     ],
   };
 }
