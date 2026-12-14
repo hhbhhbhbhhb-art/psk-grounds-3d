@@ -739,6 +739,10 @@ export interface CareerState {
     z: number;
     rotY: number;
   }>;
+  deletedBaseFurniture?: string[];
+  equippedWatch?: boolean;
+  equippedOutfitColor?: string | null;
+  equippedOutfitName?: string | null;
   wardrobe?: Array<{
     id: string;
     name: string;
