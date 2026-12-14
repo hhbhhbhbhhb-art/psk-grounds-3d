@@ -765,6 +765,7 @@ export default function Grounds3D({
   const [selectedRemotePlayer, setSelectedRemotePlayer] = useState<GroundsRemotePlayer | null>(null);
   const [incomingChallenge, setIncomingChallenge] = useState<IncomingGroundsChallenge | null>(null);
   const [incomingHouseInvite, setIncomingHouseInvite] = useState<IncomingHouseInvite | null>(null);
+  const [incomingRestaurantInvite, setIncomingRestaurantInvite] = useState<IncomingHouseInvite | null>(null);
   const [quickPhoneBarOpen, setQuickPhoneBarOpen] = useState(false);
   const [hudCollapsed, setHudCollapsed] = useState(false);
   const [quickPhoneTab, setQuickPhoneTab] = useState<'missions' | 'status' | 'online' | 'settings'>('missions');
@@ -1040,6 +1041,15 @@ export default function Grounds3D({
               likesCount: h.houseLikes ?? 0,
               ratingAvg: h.houseRating ?? 5.0,
             });
+          } else if (msg.type === 'grounds:restaurant_invite_incoming' && msg.host) {
+            setIncomingRestaurantInvite({
+              inviteId: msg.inviteId ?? '',
+              host: msg.host,
+            });
+            soundFX.playChime();
+          } else if (msg.type === 'grounds:restaurant_invite_open' && msg.host) {
+            setEnteredShop('restaurant');
+            showToast(`🍽️ دخلت مطعم النخبة مع ${msg.host.playerName}!`);
           }
         } catch {
           // ignore malformed packet
@@ -3028,32 +3038,6 @@ export default function Grounds3D({
     );
   }
 
-  if (enteredShop) {
-    return (
-      <Shop3D
-        shopKind={enteredShop}
-        career={career}
-        onExit={() => setEnteredShop(null)}
-        onBuyPhoneModel={onBuyPhoneModel}
-        onBuyCar={onBuyCar}
-        onCityPurchase={onCityPurchase}
-        onToyBought={() => onFamilyActivity?.('home_game')}
-        onOpenPhone={onOpenPhone}
-      />
-    );
-  }
-
-  if (visitingGuest) {
-    return (
-      <House3D
-        career={career}
-        visitorConfig={visitingGuest}
-        onExit={() => setVisitingGuest(null)}
-        onRateRemoteHouse={handleRateRemoteHouse}
-      />
-    );
-  }
-
   const dailyMission = career.dailyCityMission;
   const filteredCars = career.cars.filter((c) => {
     if (carCategoryFilter === 'all') return true;
@@ -3086,6 +3070,32 @@ export default function Grounds3D({
   return (
     <div className="relative w-full h-screen bg-[#0c121e] overflow-hidden select-none">
       <div ref={mountRef} className="w-full h-full" />
+
+      {enteredShop && (
+        <div className="fixed inset-0 z-[60]">
+          <Shop3D
+            shopKind={enteredShop}
+            career={career}
+            onExit={() => setEnteredShop(null)}
+            onBuyPhoneModel={onBuyPhoneModel}
+            onBuyCar={onBuyCar}
+            onCityPurchase={onCityPurchase}
+            onToyBought={() => onFamilyActivity?.('home_game')}
+            onOpenPhone={onOpenPhone}
+          />
+        </div>
+      )}
+
+      {visitingGuest && (
+        <div className="fixed inset-0 z-[60]">
+          <House3D
+            career={career}
+            visitorConfig={visitingGuest}
+            onExit={() => setVisitingGuest(null)}
+            onRateRemoteHouse={handleRateRemoteHouse}
+          />
+        </div>
+      )}
 
       {/* Projected Screen-Space Name Labels */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -3404,6 +3414,43 @@ export default function Grounds3D({
             <button
               type="button"
               onClick={() => setIncomingHouseInvite(null)}
+              className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold"
+            >
+              تجاهل
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Incoming Restaurant Invite Banner */}
+      {incomingRestaurantInvite && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md bg-[#0b1320]/95 border-2 border-amber-400 rounded-2xl p-3.5 shadow-2xl space-y-2.5">
+          <div className="text-xs font-extrabold text-amber-300">🍽️ دعوة للمطعم</div>
+          <div className="text-xs text-slate-200">
+            يدعوك <strong className="text-white">{incomingRestaurantInvite.host.playerName}</strong> للذهاب معاً إلى مطعم النخبة!
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (wsRef.current?.readyState === WebSocket.OPEN) {
+                  wsRef.current.send(
+                    JSON.stringify({
+                      type: 'grounds:restaurant_invite_accept',
+                      hostAccountId: incomingRestaurantInvite.host.accountId,
+                    })
+                  );
+                }
+                setIncomingRestaurantInvite(null);
+                setEnteredShop('restaurant');
+              }}
+              className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold"
+            >
+              قبول ودخول المطعم 🍽️
+            </button>
+            <button
+              type="button"
+              onClick={() => setIncomingRestaurantInvite(null)}
               className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold"
             >
               تجاهل
@@ -4719,6 +4766,25 @@ export default function Grounds3D({
                 className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
               >
                 🏡 دعوته لزيارة منزلي
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (wsRef.current?.readyState === WebSocket.OPEN) {
+                    wsRef.current.send(
+                      JSON.stringify({
+                        type: 'grounds:restaurant_invite',
+                        toAccountId: selectedRemotePlayer.accountId,
+                      })
+                    );
+                  }
+                  showToast(`🍽️ أرسلت دعوة مطعم إلى ${selectedRemotePlayer.playerName} وجارٍ دخول المطعم!`);
+                  setSelectedRemotePlayer(null);
+                  setEnteredShop('restaurant');
+                }}
+                className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs"
+              >
+                🍽️ دعوته للمطعم معي
               </button>
               <button
                 type="button"
