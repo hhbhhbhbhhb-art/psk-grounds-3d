@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Gamepad2, Keyboard, RotateCw, SlidersHorizontal, Smartphone } from 'lucide-react';
-import { tryLockLandscape, useDeviceMode } from '../engine/deviceControl';
+import { Gamepad2, Keyboard, SlidersHorizontal, Smartphone } from 'lucide-react';
+import { useDeviceMode } from '../engine/deviceControl';
 import { ControlDeviceMode } from '../types/career';
 import ControlSettingsModal from './ControlSettingsModal';
 
@@ -13,7 +13,7 @@ export const DEVICE_LABELS: Record<ControlDeviceMode, { label: string; short: st
   mobile: {
     label: 'جوال / شاشة لمس',
     short: 'جوال',
-    desc: 'عصا تحكم باللمس + أزرار مخصصة قابلة لتحريك أماكنها — بالعرض في المباريات وبالطول في باقي الشاشات',
+    desc: 'يدعم الوضع العمودي والأفقي في جميع الشاشات والمباريات — عصا/أسهم تحكم باللمس + أزرار قابلة للتخصيص',
   },
   gamepad: {
     label: 'يد تحكم (Controller)',
@@ -179,57 +179,8 @@ export function ControlSettingsButton({ compact = false }: { compact?: boolean }
   );
 }
 
-export function MobileLandscapeGuard({ forcePrompt = true }: { forcePrompt?: boolean }) {
-  const [deviceMode, setDeviceMode] = useDeviceMode();
-  const [isPortrait, setIsPortrait] = useState(false);
-
-  useEffect(() => {
-    const check = () => {
-      setIsPortrait(window.innerHeight > window.innerWidth);
-    };
-    check();
-    if (deviceMode === 'mobile') {
-      tryLockLandscape();
-    }
-    window.addEventListener('resize', check);
-    window.addEventListener('orientationchange', check);
-    return () => {
-      window.removeEventListener('resize', check);
-      window.removeEventListener('orientationchange', check);
-    };
-  }, [deviceMode]);
-
-  if (!forcePrompt || deviceMode !== 'mobile' || !isPortrait) return null;
-
-  return (
-    <div className="fixed inset-0 z-[70] bg-[#060b12]/96 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center space-y-5">
-      <div className="w-16 h-16 rounded-2xl bg-sky-500/15 border border-sky-400/50 flex items-center justify-center text-sky-400 animate-pulse">
-        <RotateCw className="w-8 h-8" />
-      </div>
-      <div className="space-y-2 max-w-sm">
-        <h3 className="text-xl font-extrabold text-white">اقلب الجوال بالعرض (الوضع الأفقي)</h3>
-        <p className="text-xs text-slate-300 leading-relaxed">
-          تم تصميم شاشة المباريات والتدريبات على الجوال للعمل بالعرض لكي ترى الملعب بالكامل وتستخدم أزرار التحكم بسلاسة.
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-2.5">
-        <button
-          type="button"
-          onClick={() => tryLockLandscape()}
-          className="min-h-[44px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold"
-        >
-          تثبيت الشاشة بالعرض
-        </button>
-        <button
-          type="button"
-          onClick={() => setDeviceMode('keyboard')}
-          className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
-        >
-          تبديل إلى كيبورد
-        </button>
-      </div>
-    </div>
-  );
+export function MobileLandscapeGuard({ forcePrompt: _forcePrompt = true }: { forcePrompt?: boolean }) {
+  return null;
 }
 
 export function VirtualJoystick({

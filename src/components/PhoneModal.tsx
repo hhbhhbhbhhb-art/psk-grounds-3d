@@ -3,8 +3,10 @@ import {
   ArrowRight,
   Award,
   BatteryCharging,
+  Bookmark,
   Camera,
   CheckCircle2,
+  Clapperboard,
   Clock,
   Download,
   Gamepad2,
@@ -32,7 +34,9 @@ import {
   Signal,
   Sparkles,
   Store,
+  Tv,
   Unlock,
+  User,
   UserPlus,
   Volume2,
   VolumeX,
@@ -361,9 +365,15 @@ export default function PhoneModal({
   const [igDraft, setIgDraft] = useState('');
   const [igTag, setIgTag] = useState<NonNullable<SocialPost['photoTag']>>('match');
   const [igCommentDrafts, setIgCommentDrafts] = useState<Record<string, string>>({});
+  const [igNavTab, setIgNavTab] = useState<'home' | 'search' | 'create' | 'reels' | 'profile'>('home');
+  const [igExploreQuery, setIgExploreQuery] = useState('');
+  const [igSavedPosts, setIgSavedPosts] = useState<Record<string, boolean>>({});
 
   // YouTube state
   const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
+  const [ytTab, setYtTab] = useState<'home' | 'shorts' | 'subscriptions' | 'you'>('home');
+  const [ytSearchOpen, setYtSearchOpen] = useState(false);
+  const [ytSearchSubmitted, setYtSearchSubmitted] = useState('');
 
   // Mini-Game state
   const [mgRunning, setMgRunning] = useState(false);
@@ -380,9 +390,8 @@ export default function PhoneModal({
   ]);
   const [geminiInput, setGeminiInput] = useState('');
 
-  // Google Search & Instagram Reels state
+  // Google Search state
   const [searchQuery, setSearchQuery] = useState('');
-  const [igTab, setIgTab] = useState<'feed' | 'reels'>('feed');
 
   // Game Maker state
   const [gmTitle, setGmTitle] = useState('');
@@ -1991,430 +2000,840 @@ export default function PhoneModal({
             );
           })()}
 
-          {/* 5. INSTAGRAM (FEED + POSTING + SOCIAL DILEMMA) */}
+          {/* 5. INSTAGRAM (AUTHENTIC MOBILE UI) */}
           {!callSession && route === 'instagram' && (
-            <div className="space-y-3">
-              <div className="p-3 rounded-2xl bg-black/50 border border-white/10 flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] text-slate-400">المتابعون</div>
-                  <div className="text-lg font-extrabold font-mono-num text-white">
-                    {career.followers.toLocaleString()}
+            <div className="flex flex-col -mx-1 bg-black rounded-2xl border border-white/10 overflow-hidden">
+              {/* Top Instagram Header */}
+              <div className="px-3 py-2.5 bg-black/95 border-b border-white/10 flex items-center justify-between sticky top-0 z-10">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 flex items-center justify-center">
+                    <Instagram className="w-3.5 h-3.5 text-white" />
                   </div>
+                  <span className="text-sm font-extrabold tracking-tight text-white">Instagram</span>
                 </div>
-                <div className="text-left">
-                  <div className="text-[11px] text-slate-400">الشهرة</div>
-                  <div className="text-lg font-extrabold font-mono-num text-rose-400">
-                    {career.fame}/100
-                  </div>
+                <div className="flex items-center gap-2.5 text-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setIgNavTab('create')}
+                    className="p-1 rounded-lg hover:bg-white/10"
+                    title="إنشاء منشور"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIgNavTab('reels')}
+                    className="p-1 rounded-lg hover:bg-white/10 relative"
+                    title="ريلز"
+                  >
+                    <Heart className="w-4 h-4 text-rose-400" />
+                    <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIgNavTab('profile')}
+                    className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-mono-num text-emerald-300"
+                  >
+                    {career.followers.toLocaleString()}
+                  </button>
                 </div>
               </div>
 
-              {/* Real Instagram Post / Reel Embed Bar */}
-              <div className="p-2.5 rounded-2xl bg-black/55 border border-pink-500/30 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-extrabold text-pink-300">
-                    🔗 تشغيل منشور / ريلز إنستقرام حقيقي
-                  </span>
-                  <a
-                    href="https://www.instagram.com/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[10px] font-bold text-sky-300 underline"
-                  >
-                    فتح إنستقرام
-                  </a>
-                </div>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={igCustomUrl}
-                    onChange={(e) => setIgCustomUrl(e.target.value)}
-                    placeholder="الصق رابط منشور أو ريلز إنستقرام..."
-                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0d1522] border border-slate-700 text-[11px] text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const src = extractInstagramEmbedUrl(igCustomUrl);
-                      if (src) setIgEmbedSrc(src);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-extrabold shrink-0"
-                  >
-                    عرض
-                  </button>
-                </div>
-                {igEmbedSrc && (
-                  <div className="space-y-1.5">
-                    <iframe
-                      src={igEmbedSrc}
-                      title="Instagram Embed"
-                      className="w-full h-72 rounded-xl bg-white border border-white/15"
-                      allowFullScreen
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setIgEmbedSrc(null)}
-                      className="w-full py-1 rounded-lg bg-slate-800 text-[11px] text-slate-300 font-bold"
-                    >
-                      إغلاق المنشور الحقيقي
-                    </button>
+              {/* Instagram Content */}
+              <div className="p-2.5 space-y-3 max-h-[58vh] overflow-y-auto">
+                {igNavTab === 'home' && (
+                  <>
+                    {/* Stories Bar */}
+                    <div className="flex items-center gap-2.5 overflow-x-auto pb-1.5 border-b border-white/10">
+                      {[
+                        { id: 'me', label: 'قصتك', ring: 'from-slate-600 to-slate-500', emoji: '⚽', action: () => setIgNavTab('create') },
+                        { id: 'ghanim', label: 'غانم بوريال', ring: 'from-amber-400 via-rose-500 to-purple-600', emoji: '🎬', action: () => setIgNavTab('reels') },
+                        { id: 'club', label: club.shortName, ring: 'from-emerald-400 to-sky-500', emoji: '🏟️', action: () => setIgNavTab('search') },
+                        { id: 'agent', label: 'الوكيل', ring: 'from-pink-500 to-amber-500', emoji: '💼', action: () => setIgNavTab('profile') },
+                      ].map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={st.action}
+                          className="flex flex-col items-center gap-1 shrink-0"
+                        >
+                          <div className={`w-12 h-12 rounded-full p-[2px] bg-gradient-to-tr ${st.ring}`}>
+                            <div className="w-full h-full rounded-full bg-slate-900 border-2 border-black flex items-center justify-center text-base">
+                              {st.emoji}
+                            </div>
+                          </div>
+                          <span className="text-[10px] text-slate-300 max-w-[54px] truncate">{st.label}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Social Dilemma Banner */}
+                    {career.pendingSocialDilemma && (
+                      <div className="p-3 rounded-2xl bg-gradient-to-b from-rose-950/70 to-black border border-rose-500/50 space-y-2">
+                        <div className="text-[11px] font-extrabold text-rose-300">
+                          ⚡ موقف إعلامي عاجل ({career.pendingSocialDilemma.platform})
+                        </div>
+                        <div className="text-xs font-bold text-white">{career.pendingSocialDilemma.title}</div>
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                          {career.pendingSocialDilemma.prompt}
+                        </p>
+                        <div className="space-y-1.5">
+                          {career.pendingSocialDilemma.choices.map((ch) => (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() => {
+                                soundFX.playChime();
+                                onResolveSocialDilemma(ch.id);
+                              }}
+                              className="w-full p-2 rounded-xl bg-black/60 hover:border-rose-400 border border-white/15 text-right space-y-0.5"
+                            >
+                              <div className="text-[11px] font-bold text-white">{ch.label}</div>
+                              <div className="text-[10px] text-emerald-300">{ch.description}</div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Video Reels Posts inside Home Feed (like real IG Feed) */}
+                    {GHANIM_VIDEOS.slice(0, 3).map((reel) => {
+                      const liked = Boolean(phoneState.instagramLikes?.[reel.id]);
+                      const saved = Boolean(igSavedPosts[reel.id]);
+                      return (
+                        <div key={reel.id} className="rounded-xl bg-[#0a0a0a] border border-white/10 overflow-hidden">
+                          <div className="px-3 py-2 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-500 to-rose-500 flex items-center justify-center text-xs font-bold text-white">
+                                غ
+                              </div>
+                              <div>
+                                <div className="text-[11px] font-extrabold text-white flex items-center gap-1">
+                                  {reel.channel} <span className="text-sky-400 text-[10px]">✓</span>
+                                </div>
+                                <div className="text-[9px] text-slate-400">ريلز مقترح · {reel.views}</div>
+                              </div>
+                            </div>
+                            <span className="text-[10px] text-slate-500">•••</span>
+                          </div>
+                          <video
+                            src={reel.videoSrc}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="w-full max-h-64 bg-black"
+                          />
+                          <div className="px-3 py-2 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    soundFX.playClick();
+                                    onUpdatePhoneState((ps) => ({
+                                      ...ps,
+                                      instagramLikes: { ...(ps.instagramLikes ?? {}), [reel.id]: !liked },
+                                    }));
+                                  }}
+                                  className="flex items-center gap-1 text-xs text-slate-200"
+                                >
+                                  <Heart className={`w-4 h-4 ${liked ? 'fill-rose-500 text-rose-500' : ''}`} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setIgNavTab('reels')}
+                                  className="text-slate-200"
+                                >
+                                  <MessageCircle className="w-4 h-4" />
+                                </button>
+                                <Send className="w-4 h-4 text-slate-200" />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setIgSavedPosts((prev) => ({ ...prev, [reel.id]: !saved }))}
+                              >
+                                <Bookmark className={`w-4 h-4 ${saved ? 'fill-white text-white' : 'text-slate-200'}`} />
+                              </button>
+                            </div>
+                            <div className="text-[11px] text-white">
+                              <strong className="ml-1">{reel.channel}</strong>
+                              {reel.title} — {reel.description}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {/* Career Photo Posts */}
+                    {career.socialPosts.map((p) => {
+                      const liked = Boolean(phoneState.instagramLikes?.[p.id]);
+                      const saved = Boolean(igSavedPosts[p.id]);
+                      const comments = phoneState.instagramComments?.[p.id] ?? [];
+                      const cDraft = igCommentDrafts[p.id] ?? '';
+                      const tagMeta =
+                        p.photoTag === 'car'
+                          ? { badge: '🏎️ استعراض سيارة فارهة', bg: 'from-amber-950 via-slate-900 to-black' }
+                          : p.photoTag === 'house'
+                            ? { badge: '🏡 من داخل القصر 3D', bg: 'from-emerald-950 via-slate-900 to-black' }
+                            : p.photoTag === 'trophy'
+                              ? { badge: '🏆 لحظة تتويج بالبطولة', bg: 'from-yellow-950 via-slate-900 to-black' }
+                              : { badge: '⚽ لقطة حصرية من الملعب', bg: 'from-sky-950 via-slate-900 to-black' };
+                      return (
+                        <div key={p.id} className="rounded-xl bg-[#0a0a0a] border border-white/10 overflow-hidden">
+                          <div className="px-3 py-2 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-rose-500 to-indigo-500 flex items-center justify-center text-[11px] font-bold text-white">
+                                {p.author.slice(0, 1)}
+                              </div>
+                              <div>
+                                <div className="text-[11px] font-bold text-white">{p.author}</div>
+                                <div className="text-[9px] text-slate-400 font-mono-num">{p.handle}</div>
+                              </div>
+                            </div>
+                            <span className="text-[9px] text-slate-500">م{p.season} أ{p.week}</span>
+                          </div>
+                          <div className={`h-36 bg-gradient-to-br ${tagMeta.bg} flex flex-col items-center justify-center p-4 text-center border-y border-white/5`}>
+                            <div className="text-sm font-extrabold text-amber-200">{tagMeta.badge}</div>
+                            <div className="text-[10px] text-slate-400 mt-1">{club.shortName} · PSK Sports</div>
+                          </div>
+                          <div className="px-3 py-2 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    soundFX.playChime();
+                                    onUpdatePhoneState((ps) => ({
+                                      ...ps,
+                                      instagramLikes: { ...(ps.instagramLikes ?? {}), [p.id]: !liked },
+                                    }));
+                                  }}
+                                  className={`flex items-center gap-1 text-xs font-mono-num ${
+                                    liked ? 'text-rose-400 font-bold' : 'text-slate-200'
+                                  }`}
+                                >
+                                  <Heart className={`w-4 h-4 ${liked ? 'fill-rose-500 text-rose-500' : ''}`} />
+                                  {(p.likes + (liked ? 1 : 0)).toLocaleString()}
+                                </button>
+                                <MessageCircle className="w-4 h-4 text-slate-200" />
+                                <Send className="w-4 h-4 text-slate-200" />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setIgSavedPosts((prev) => ({ ...prev, [p.id]: !saved }))}
+                              >
+                                <Bookmark className={`w-4 h-4 ${saved ? 'fill-white text-white' : 'text-slate-200'}`} />
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-slate-100 leading-relaxed">
+                              <strong className="ml-1">{p.handle}</strong>
+                              {p.content}
+                            </p>
+                            {comments.length > 0 && (
+                              <div className="space-y-1">
+                                {comments.map((cm, idx) => (
+                                  <div key={idx} className="text-[10px] text-slate-300 bg-white/5 px-2 py-1 rounded">
+                                    <strong className="text-sky-300">أنت:</strong> {cm}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            <div className="flex gap-1.5 pt-1">
+                              <input
+                                type="text"
+                                value={cDraft}
+                                onChange={(e) =>
+                                  setIgCommentDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))
+                                }
+                                placeholder="أضف تعليقاً..."
+                                className="flex-1 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] text-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!cDraft.trim()) return;
+                                  const txt = cDraft.trim();
+                                  onUpdatePhoneState((ps) => ({
+                                    ...ps,
+                                    instagramComments: {
+                                      ...(ps.instagramComments ?? {}),
+                                      [p.id]: [...((ps.instagramComments ?? {})[p.id] ?? []), txt],
+                                    },
+                                  }));
+                                  setIgCommentDrafts((prev) => ({ ...prev, [p.id]: '' }));
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-sky-600 text-white text-[10px] font-bold"
+                              >
+                                نشر
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+
+                {igNavTab === 'search' && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 border border-white/10">
+                      <Search className="w-4 h-4 text-slate-400" />
+                      <input
+                        type="text"
+                        value={igExploreQuery}
+                        onChange={(e) => setIgExploreQuery(e.target.value)}
+                        placeholder="ابحث في ريلز ومنشورات إنستقرام..."
+                        className="flex-1 bg-transparent text-xs text-white focus:outline-none"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {GHANIM_VIDEOS.filter((v) =>
+                        !igExploreQuery.trim()
+                          ? true
+                          : `${v.title} ${v.channel} ${v.description}`
+                              .toLowerCase()
+                              .includes(igExploreQuery.trim().toLowerCase())
+                      ).map((reel) => (
+                        <button
+                          key={reel.id}
+                          type="button"
+                          onClick={() => setIgNavTab('reels')}
+                          className="rounded-xl overflow-hidden bg-slate-900 border border-white/10 text-right group"
+                        >
+                          <div className="relative h-28 bg-black">
+                            <video
+                              src={reel.videoSrc}
+                              preload="metadata"
+                              muted
+                              className="w-full h-full object-cover opacity-85"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-2">
+                              <span className="text-[10px] font-bold text-white line-clamp-1">{reel.title}</span>
+                            </div>
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[9px] text-white">
+                              🎬 ريلز
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {igNavTab === 'create' && (
+                  <div className="space-y-3">
+                    <div className="p-3 rounded-2xl bg-[#111] border border-white/10 space-y-2.5">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                        <Camera className="w-4 h-4 text-rose-400" />
+                        منشور جديد على حسابك
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            { id: 'match', label: '⚽ من الملعب' },
+                            { id: 'trophy', label: '🏆 مع الكأس' },
+                            { id: 'car', label: '🏎️ سيارتي' },
+                            { id: 'house', label: '🏡 منزلي' },
+                          ] as const
+                        ).map((tag) => (
+                          <button
+                            key={tag.id}
+                            type="button"
+                            onClick={() => setIgTag(tag.id)}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                              igTag === tag.id
+                                ? 'bg-rose-600/30 border-rose-400 text-rose-200'
+                                : 'bg-black/40 border-slate-700 text-slate-400'
+                            }`}
+                          >
+                            {tag.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={igDraft}
+                          onChange={(e) => setIgDraft(e.target.value)}
+                          placeholder="اكتب تعليقاً للصورة..."
+                          className="flex-1 px-2.5 py-2 rounded-xl bg-black/60 border border-slate-700 text-xs text-white focus:outline-none focus:border-rose-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!igDraft.trim()) return;
+                            onPostSocial(igDraft.trim(), igTag);
+                            setIgDraft('');
+                            setIgNavTab('home');
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                        >
+                          نشر
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Real Instagram Post / Reel Embed Bar */}
+                    <div className="p-3 rounded-2xl bg-[#111] border border-pink-500/30 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-pink-300">
+                          🔗 عرض ريلز / منشور من إنستقرام الحقيقي
+                        </span>
+                        <a
+                          href="https://www.instagram.com/"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[10px] font-bold text-sky-300 underline"
+                        >
+                          فتح إنستقرام
+                        </a>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={igCustomUrl}
+                          onChange={(e) => setIgCustomUrl(e.target.value)}
+                          placeholder="الصق رابط منشور أو ريلز إنستقرام..."
+                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-black border border-slate-700 text-[11px] text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const src = extractInstagramEmbedUrl(igCustomUrl);
+                            if (src) setIgEmbedSrc(src);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-extrabold shrink-0"
+                        >
+                          عرض
+                        </button>
+                      </div>
+                      {igEmbedSrc && (
+                        <div className="space-y-1.5">
+                          <iframe
+                            src={igEmbedSrc}
+                            title="Instagram Embed"
+                            className="w-full h-72 rounded-xl bg-white border border-white/15"
+                            allowFullScreen
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setIgEmbedSrc(null)}
+                            className="w-full py-1 rounded-lg bg-slate-800 text-[11px] text-slate-300 font-bold"
+                          >
+                            إغلاق المنشور
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {igNavTab === 'reels' && (
+                  <div className="space-y-3">
+                    {GHANIM_VIDEOS.map((reel) => {
+                      const liked = Boolean(phoneState.instagramLikes?.[reel.id]);
+                      return (
+                        <div
+                          key={reel.id}
+                          className="rounded-2xl bg-[#0a0a0a] border border-white/15 overflow-hidden"
+                        >
+                          <div className="relative bg-black">
+                            <video
+                              src={reel.videoSrc}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              className="w-full max-h-80 bg-black"
+                            />
+                          </div>
+                          <div className="p-3 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold text-white truncate">{reel.title}</div>
+                              <div className="text-[10px] text-rose-300 font-mono-num">
+                                {reel.channel} · {reel.views}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundFX.playClick();
+                                onUpdatePhoneState((ps) => ({
+                                  ...ps,
+                                  instagramLikes: {
+                                    ...(ps.instagramLikes ?? {}),
+                                    [reel.id]: !liked,
+                                  },
+                                }));
+                              }}
+                              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold shrink-0 ${
+                                liked ? 'bg-rose-500/25 text-rose-300' : 'bg-white/10 text-slate-200'
+                              }`}
+                            >
+                              <Heart className={`w-3.5 h-3.5 ${liked ? 'fill-rose-400 text-rose-400' : ''}`} />
+                              {liked ? 'أعجبني' : 'إعجاب'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {igNavTab === 'profile' && (
+                  <div className="space-y-3">
+                    <div className="p-3 rounded-2xl bg-[#0c0c0c] border border-white/10 space-y-2.5">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 p-0.5 shrink-0">
+                          <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center text-xl font-extrabold text-white">
+                            {career.profile.fullName.slice(0, 1)}
+                          </div>
+                        </div>
+                        <div className="flex-1 grid grid-cols-3 text-center">
+                          <div>
+                            <div className="text-sm font-extrabold text-white font-mono-num">{career.socialPosts.length}</div>
+                            <div className="text-[10px] text-slate-400">منشور</div>
+                          </div>
+                          <div>
+                            <div className="text-sm font-extrabold text-white font-mono-num">{career.followers.toLocaleString()}</div>
+                            <div className="text-[10px] text-slate-400">متابع</div>
+                          </div>
+                          <div>
+                            <div className="text-sm font-extrabold text-rose-400 font-mono-num">{career.fame}/100</div>
+                            <div className="text-[10px] text-slate-400">الشهرة</div>
+                          </div>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs font-extrabold text-white">{career.profile.fullName}</div>
+                        <div className="text-[11px] text-slate-400">
+                          لاعب {club.shortName} · التقييم {career.ovr} OVR · 🏆 {career.trophies.length} بطولات
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {career.socialPosts.map((p) => (
+                        <div
+                          key={p.id}
+                          className="aspect-square bg-gradient-to-br from-slate-800 to-slate-950 border border-white/10 rounded-lg p-1.5 flex flex-col justify-between"
+                        >
+                          <span className="text-[9px] text-amber-300 font-bold">
+                            {p.photoTag === 'car' ? '🏎️' : p.photoTag === 'house' ? '🏡' : p.photoTag === 'trophy' ? '🏆' : '⚽'}
+                          </span>
+                          <span className="text-[9px] text-slate-200 line-clamp-2">{p.content}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
 
-              {/* Instagram Feed vs Reels Switcher */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIgTab('feed')}
-                  className={`py-2 rounded-xl text-xs font-extrabold border transition ${
-                    igTab === 'feed'
-                      ? 'bg-rose-600 border-rose-400 text-white'
-                      : 'bg-black/45 border-white/10 text-slate-300'
-                  }`}
-                >
-                  📸 المنشورات
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIgTab('reels')}
-                  className={`py-2 rounded-xl text-xs font-extrabold border transition ${
-                    igTab === 'reels'
-                      ? 'bg-gradient-to-r from-pink-600 to-amber-500 border-pink-400 text-white'
-                      : 'bg-black/45 border-white/10 text-slate-300'
-                  }`}
-                >
-                  🎬 ريلز ({GHANIM_VIDEOS.length})
-                </button>
+              {/* Sticky Instagram Bottom Navigation Bar */}
+              <div className="px-2 py-2 bg-black border-t border-white/15 grid grid-cols-5 gap-1">
+                {(
+                  [
+                    { id: 'home', label: 'الرئيسية', Icon: Home },
+                    { id: 'search', label: 'بحث', Icon: Search },
+                    { id: 'create', label: 'نشر', Icon: Plus },
+                    { id: 'reels', label: 'ريلز', Icon: Clapperboard },
+                    { id: 'profile', label: 'حسابي', Icon: User },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const active = igNavTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setIgNavTab(id)}
+                      className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg transition ${
+                        active ? 'text-white' : 'text-slate-500 hover:text-slate-300'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 ${active ? 'stroke-[2.5]' : ''}`} />
+                      <span className="text-[9px] font-bold">{label}</span>
+                    </button>
+                  );
+                })}
               </div>
+            </div>
+          )}
 
-              {igTab === 'reels' && (
-                <div className="space-y-3">
-                  {GHANIM_VIDEOS.map((reel) => {
-                    const liked = Boolean(phoneState.instagramLikes?.[reel.id]);
-                    return (
-                      <div
-                        key={reel.id}
-                        className="p-3 rounded-2xl bg-black/60 border border-white/15 space-y-2"
+          {/* 6. YOUTUBE (AUTHENTIC MOBILE UI) */}
+          {!callSession && route === 'youtube' && (() => {
+            const qLower = ytSearchSubmitted.trim().toLowerCase();
+            const matchedLocalVideos = qLower
+              ? youtubeVideos.filter((v) =>
+                  `${v.title} ${v.channel} ${v.description}`.toLowerCase().includes(qLower)
+                )
+              : youtubeVideos;
+            return (
+            <div className="flex flex-col -mx-1 bg-[#0f0f0f] rounded-2xl border border-white/10 overflow-hidden">
+              {/* Top YouTube Header */}
+              <div className="px-3 py-2.5 bg-[#0f0f0f]/95 border-b border-white/10 space-y-2 sticky top-0 z-10">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-7 h-5 rounded-md bg-red-600 flex items-center justify-center">
+                      <Play className="w-3 h-3 text-white fill-white" />
+                    </div>
+                    <span className="text-sm font-extrabold tracking-tight text-white">YouTube</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setYtSearchOpen((v) => !v)}
+                      className={`p-1.5 rounded-full transition ${
+                        ytSearchOpen ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-slate-200'
+                      }`}
+                      title="بحث في يوتيوب"
+                    >
+                      <Search className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setYtTab('you')}
+                      className="w-6 h-6 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center"
+                    >
+                      {career.profile.fullName.slice(0, 1)}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Search Input Bar */}
+                {(ytSearchOpen || ytSearchSubmitted) && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const q = ytCustomUrl.trim();
+                      if (!q) {
+                        setYtSearchSubmitted('');
+                        return;
+                      }
+                      const directVid = extractYouTubeId(q);
+                      if (directVid) {
+                        setActiveVideoId(null);
+                        setYtEmbedVideoId(directVid);
+                        return;
+                      }
+                      setYtSearchSubmitted(q);
+                      setYtTab('home');
+                      setYtLiveLoading(true);
+                      try {
+                        const r = await fetch(`/api/media/youtube-search?q=${encodeURIComponent(q)}`);
+                        const d = (await r.json()) as {
+                          videos?: Array<{
+                            id: string;
+                            videoId: string;
+                            title: string;
+                            channel: string;
+                            published: string;
+                          }>;
+                        };
+                        setYtLiveFeed(Array.isArray(d.videos) ? d.videos : []);
+                      } catch {
+                        // keep local search results
+                      } finally {
+                        setYtLiveLoading(false);
+                      }
+                    }}
+                    className="flex gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      value={ytCustomUrl}
+                      onChange={(e) => {
+                        setYtCustomUrl(e.target.value);
+                        if (!e.target.value.trim()) setYtSearchSubmitted('');
+                      }}
+                      placeholder="ابحث في يوتيوب (أهداف، غانم...) أو الصق رابط"
+                      className="flex-1 px-3 py-1.5 rounded-full bg-[#222222] border border-white/15 text-xs text-white focus:outline-none focus:border-red-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={ytLiveLoading}
+                      className="px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-[11px] font-extrabold shrink-0"
+                    >
+                      {ytLiveLoading ? '...' : 'بحث'}
+                    </button>
+                    {ytSearchSubmitted && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setYtCustomUrl('');
+                          setYtSearchSubmitted('');
+                        }}
+                        className="px-2 py-1.5 rounded-full bg-white/10 text-slate-300 text-[11px]"
                       >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-extrabold text-white">{reel.title}</span>
-                          <span className="text-[10px] text-rose-300 font-mono-num">{reel.channel}</span>
-                        </div>
-                        <video
-                          src={reel.videoSrc}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          className="w-full rounded-xl max-h-72 bg-black border border-white/10"
-                        />
-                        <div className="flex items-center justify-between text-[11px] text-slate-300 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              soundFX.playClick();
-                              onUpdatePhoneState((ps) => ({
-                                ...ps,
-                                instagramLikes: {
-                                  ...(ps.instagramLikes ?? {}),
-                                  [reel.id]: !liked,
-                                },
-                              }));
-                            }}
-                            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg ${
-                              liked ? 'bg-rose-500/25 text-rose-300' : 'bg-white/10 text-slate-200'
-                            }`}
-                          >
-                            <Heart className={`w-3.5 h-3.5 ${liked ? 'fill-rose-400 text-rose-400' : ''}`} />
-                            {liked ? 'أعجبني' : 'إعجاب'}
-                          </button>
-                          <span className="text-[10px] text-slate-400">{reel.views}</span>
-                        </div>
-                      </div>
+                        ✕
+                      </button>
+                    )}
+                  </form>
+                )}
+
+                {/* Category Chips */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {[
+                    { id: 'all', label: 'الكل', channelId: 'UCpcTrCXblq78GZrTUTLWeBw' },
+                    { id: 'ghanim', label: 'غانم بوريال', channelId: '' },
+                    { id: 'fifa', label: 'FIFA الرسمية', channelId: 'UCpcTrCXblq78GZrTUTLWeBw' },
+                    { id: 'rm', label: 'ريال مدريد', channelId: 'UCWV3obpZVGgJ3j9FVhEjF2Q' },
+                    { id: 'fcb', label: 'برشلونة', channelId: 'UC14UlmYlSNiQCBe9Eookf_A' },
+                    { id: 'spl', label: 'دوري روشن', channelId: 'UC_B6g1tB1e4N_1J9pA6X-0Q' },
+                  ].map((chip) => {
+                    const isSelected =
+                      chip.id === 'ghanim'
+                        ? ytSearchSubmitted === 'غانم'
+                        : chip.id === 'all'
+                          ? !ytSearchSubmitted && ytChannelId === chip.channelId
+                          : ytChannelId === chip.channelId;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => {
+                          if (chip.id === 'ghanim') {
+                            setYtCustomUrl('غانم');
+                            setYtSearchSubmitted('غانم');
+                            setYtTab('home');
+                          } else {
+                            setYtSearchSubmitted('');
+                            setYtChannelId(chip.channelId);
+                            setYtTab('home');
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 transition ${
+                          isSelected
+                            ? 'bg-white text-black'
+                            : 'bg-[#272727] text-slate-200 hover:bg-[#333333]'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
                     );
                   })}
                 </div>
-              )}
+              </div>
 
-              {igTab === 'feed' && (
-                <>
-
-              {career.pendingSocialDilemma && (
-                <div className="p-3.5 rounded-2xl bg-gradient-to-b from-rose-950/60 to-black/70 border border-rose-500/50 space-y-2.5">
-                  <div className="text-xs font-extrabold text-rose-300">
-                    ⚡ موقف إعلامي منتظر ({career.pendingSocialDilemma.platform})
-                  </div>
-                  <div className="text-sm font-bold text-white">{career.pendingSocialDilemma.title}</div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    {career.pendingSocialDilemma.prompt}
-                  </p>
-                  <div className="space-y-1.5">
-                    {career.pendingSocialDilemma.choices.map((ch) => (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        onClick={() => {
-                          soundFX.playChime();
-                          onResolveSocialDilemma(ch.id);
-                        }}
-                        className="w-full p-2.5 rounded-xl bg-black/55 hover:border-rose-400 border border-white/15 text-right space-y-0.5"
-                      >
-                        <div className="text-xs font-bold text-white">{ch.label}</div>
-                        <div className="text-[10px] text-emerald-300">{ch.description}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* New Photo Post */}
-              <div className="p-3 rounded-2xl bg-black/50 border border-white/10 space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                  <Camera className="w-4 h-4 text-rose-400" />
-                  نشر صورة جديدة
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      { id: 'match', label: '⚽ من الملعب' },
-                      { id: 'trophy', label: '🏆 مع الكأس' },
-                      { id: 'car', label: '🏎️ سيارتي' },
-                      { id: 'house', label: '🏡 منزلي' },
-                    ] as const
-                  ).map((tag) => (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      onClick={() => setIgTag(tag.id)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
-                        igTag === tag.id
-                          ? 'bg-rose-600/30 border-rose-400 text-rose-200'
-                          : 'bg-black/40 border-slate-700 text-slate-400'
-                      }`}
-                    >
-                      {tag.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={igDraft}
-                    onChange={(e) => setIgDraft(e.target.value)}
-                    placeholder="اكتب تعليقاً للصورة..."
-                    className="flex-1 px-2.5 py-2 rounded-xl bg-black/50 border border-slate-700 text-xs text-white focus:outline-none focus:border-rose-500"
+              {/* Active Video Player (Local MP4 or Real YouTube Embed) */}
+              {ytEmbedVideoId && (
+                <div className="p-2.5 bg-black border-b border-white/15 space-y-2">
+                  <iframe
+                    src={`https://www.youtube.com/embed/${ytEmbedVideoId}?autoplay=1`}
+                    title="Real YouTube Player"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="w-full h-48 rounded-xl bg-black border border-white/10"
                   />
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!igDraft.trim()) return;
-                      onPostSocial(igDraft.trim(), igTag);
-                      setIgDraft('');
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                    onClick={() => setYtEmbedVideoId(null)}
+                    className="w-full py-1.5 rounded-lg bg-[#272727] text-[11px] text-slate-200 font-bold"
                   >
-                    نشر
+                    إغلاق الفيديو
                   </button>
                 </div>
-              </div>
+              )}
 
-              {/* Feed */}
-              {career.socialPosts.map((p) => {
-                const liked = Boolean(phoneState.instagramLikes?.[p.id]);
-                const comments = phoneState.instagramComments?.[p.id] ?? [];
-                const cDraft = igCommentDrafts[p.id] ?? '';
-                const tagBadge =
-                  p.photoTag === 'car'
-                    ? '🏎️ استعراض سيارة فارهة'
-                    : p.photoTag === 'house'
-                      ? '🏡 من داخل القصر 3D'
-                      : p.photoTag === 'trophy'
-                        ? '🏆 لحظة تتويج'
-                        : '⚽ لقطة من المباراة';
+              {activeVideoId && (() => {
+                const vid = youtubeVideos.find((v) => v.id === activeVideoId);
+                if (!vid) return null;
                 return (
-                  <div
-                    key={p.id}
-                    className="p-3 rounded-2xl bg-black/55 border border-white/10 space-y-2"
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-white">{p.author}</span>
-                      <span className="text-[10px] text-slate-400 font-mono-num">{p.handle}</span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-gradient-to-tr from-slate-900 to-slate-800 border border-white/10 text-center text-xs font-bold text-amber-200">
-                      {tagBadge}
-                    </div>
-                    <p className="text-xs text-slate-200 leading-relaxed">{p.content}</p>
-                    <div className="flex items-center justify-between pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundFX.playChime();
-                          onUpdatePhoneState((ps) => ({
-                            ...ps,
-                            instagramLikes: {
-                              ...(ps.instagramLikes ?? {}),
-                              [p.id]: !liked,
-                            },
-                          }));
-                        }}
-                        className={`flex items-center gap-1 text-xs font-mono-num ${
-                          liked ? 'text-rose-400 font-bold' : 'text-slate-400'
-                        }`}
-                      >
-                        <Heart className={`w-4 h-4 ${liked ? 'fill-rose-500' : ''}`} />
-                        {(p.likes + (liked ? 1 : 0)).toLocaleString()}
-                      </button>
-                      <span className="text-[10px] text-slate-500">م{p.season} أ{p.week}</span>
-                    </div>
-                    {comments.length > 0 && (
-                      <div className="space-y-1">
-                        {comments.map((cm, idx) => (
-                          <div key={idx} className="text-[11px] text-slate-300 bg-white/5 px-2 py-1 rounded">
-                            <strong className="text-sky-300">أنت:</strong> {cm}
-                          </div>
-                        ))}
+                  <div className="p-2.5 bg-black border-b border-white/15 space-y-2">
+                    {vid.videoSrc ? (
+                      <video
+                        src={vid.videoSrc}
+                        controls
+                        autoPlay
+                        playsInline
+                        className="w-full rounded-xl max-h-56 bg-black"
+                      />
+                    ) : (
+                      <div className="h-36 rounded-xl bg-gradient-to-tr from-rose-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center p-3 text-center">
+                        <Play className="w-9 h-9 text-red-500 mb-1" />
+                        <div className="text-xs font-extrabold text-white line-clamp-2">{vid.title}</div>
+                        <div className="text-[10px] text-emerald-300 mt-1">قيد التشغيل الآن · {vid.duration}</div>
                       </div>
                     )}
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        value={cDraft}
-                        onChange={(e) =>
-                          setIgCommentDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))
-                        }
-                        placeholder="أضف تعليقاً..."
-                        className="flex-1 px-2 py-1 rounded-lg bg-black/50 border border-slate-700 text-[11px] text-white"
-                      />
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-extrabold text-white">{vid.title}</div>
+                        <div className="text-[10px] text-slate-400">{vid.channel} · {vid.views}</div>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (!cDraft.trim()) return;
-                          const txt = cDraft.trim();
-                          onUpdatePhoneState((ps) => ({
-                            ...ps,
-                            instagramComments: {
-                              ...(ps.instagramComments ?? {}),
-                              [p.id]: [...((ps.instagramComments ?? {})[p.id] ?? []), txt],
-                            },
-                          }));
-                          setIgCommentDrafts((prev) => ({ ...prev, [p.id]: '' }));
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-white/15 text-white text-[11px] font-bold"
+                        onClick={() => setActiveVideoId(null)}
+                        className="px-2.5 py-1 rounded-lg bg-[#272727] text-[10px] text-slate-200 font-bold shrink-0"
                       >
-                        تعليق
+                        إغلاق
                       </button>
                     </div>
                   </div>
                 );
-              })}
-                </>
-              )}
-            </div>
-          )}
+              })()}
 
-          {/* 6. YOUTUBE */}
-          {!callSession && route === 'youtube' && (
-            <div className="space-y-3">
-              {/* Real YouTube Live Channels & Custom Video Player */}
-              <div className="p-3 rounded-2xl bg-black/65 border border-rose-500/40 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-rose-300">
-                    🔴 يوتيوب الحقيقي — قنوات وفيديوهات مباشرة
-                  </span>
-                  {ytLiveLoading && (
-                    <span className="text-[10px] text-slate-400">جاري التحديث...</span>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { id: 'UCpcTrCXblq78GZrTUTLWeBw', label: 'FIFA الرسمية' },
-                    { id: 'UCWV3obpZVGgJ3j9FVhEjF2Q', label: 'ريال مدريد' },
-                    { id: 'UC14UlmYlSNiQCBe9Eookf_A', label: 'برشلونة' },
-                    { id: 'UC_B6g1tB1e4N_1J9pA6X-0Q', label: 'دوري روشن' },
-                  ].map((ch) => (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      onClick={() => setYtChannelId(ch.id)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
-                        ytChannelId === ch.id
-                          ? 'bg-rose-600 border-rose-400 text-white'
-                          : 'bg-[#0d1522] border-slate-700 text-slate-300'
-                      }`}
-                    >
-                      {ch.label}
-                    </button>
-                  ))}
-                </div>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const q = ytCustomUrl.trim();
-                    if (!q) return;
-                    const directVid = extractYouTubeId(q);
-                    if (directVid) {
-                      setActiveVideoId(null);
-                      setYtEmbedVideoId(directVid);
-                      return;
-                    }
-                    setYtLiveLoading(true);
-                    try {
-                      const r = await fetch(`/api/media/youtube-search?q=${encodeURIComponent(q)}`);
-                      const d = (await r.json()) as {
-                        videos?: Array<{
-                          id: string;
-                          videoId: string;
-                          title: string;
-                          channel: string;
-                          published: string;
-                        }>;
-                      };
-                      setYtLiveFeed(Array.isArray(d.videos) ? d.videos : []);
-                    } catch {
-                      // ignore search failure
-                    } finally {
-                      setYtLiveLoading(false);
-                    }
-                  }}
-                  className="flex gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={ytCustomUrl}
-                    onChange={(e) => setYtCustomUrl(e.target.value)}
-                    placeholder="ابحث في يوتيوب (مثلاً: أهداف الهلال) أو الصق رابط..."
-                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0d1522] border border-slate-700 text-[11px] text-white"
-                  />
-                  <button
-                    type="submit"
-                    disabled={ytLiveLoading}
-                    className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-[11px] font-extrabold shrink-0"
-                  >
-                    🔍 بحث
-                  </button>
-                </form>
+              {/* Scrollable YouTube Feed */}
+              <div className="p-2.5 space-y-3 max-h-[54vh] overflow-y-auto">
+                {ytTab === 'home' && (
+                  <>
+                    {/* Local & Ghanim Videos with Real Video Preview Thumbnails */}
+                    {matchedLocalVideos.map((v) => {
+                      const watched = (phoneState.watchedVideoIds ?? []).includes(v.id);
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => {
+                            setYtEmbedVideoId(null);
+                            setActiveVideoId(v.id);
+                            soundFX.playChime();
+                            if (!watched) {
+                              onUpdatePhoneState((ps) => ({
+                                ...ps,
+                                watchedVideoIds: [...(ps.watchedVideoIds ?? []), v.id],
+                              }));
+                              onWatchVideoReward?.(v.id);
+                            }
+                          }}
+                          className="w-full text-right space-y-2 group"
+                        >
+                          <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-gradient-to-tr from-slate-900 via-zinc-900 to-rose-950 border border-white/10">
+                            {v.videoSrc ? (
+                              <video
+                                src={v.videoSrc}
+                                preload="metadata"
+                                muted
+                                playsInline
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center">
+                                <Play className="w-10 h-10 text-red-500/90 mb-1" />
+                                <span className="text-[11px] font-bold text-slate-200 line-clamp-1">{v.channel}</span>
+                              </div>
+                            )}
+                            <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+                              <div className="w-10 h-10 rounded-full bg-red-600/90 flex items-center justify-center">
+                                <Play className="w-5 h-5 text-white fill-white" />
+                              </div>
+                            </div>
+                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/85 text-white text-[10px] font-mono-num">
+                              {v.duration}
+                            </span>
+                          </div>
+                          <div className="flex items-start gap-2.5 px-0.5">
+                            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-red-600 to-amber-500 flex items-center justify-center text-xs font-extrabold text-white shrink-0">
+                              {v.channel.slice(0, 1)}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-white line-clamp-2 leading-snug">{v.title}</div>
+                              <div className="text-[10px] text-slate-400 mt-0.5">
+                                {v.channel} · {v.views} {watched ? '· ✓ تمت المشاهدة' : ''}
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
 
-                {ytEmbedVideoId && (
-                  <div className="space-y-1.5">
-                    <iframe
-                      src={`https://www.youtube.com/embed/${ytEmbedVideoId}?autoplay=1`}
-                      title="Real YouTube Player"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      className="w-full h-48 rounded-xl bg-black border border-white/15"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setYtEmbedVideoId(null)}
-                      className="w-full py-1 rounded-lg bg-slate-800 text-[11px] text-slate-200 font-bold"
-                    >
-                      إغلاق مشغل يوتيوب الحقيقي
-                    </button>
-                  </div>
-                )}
-
-                {ytLiveFeed.length > 0 && (
-                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                    {/* Real YouTube Videos with Real Thumbnails */}
                     {ytLiveFeed.map((item) => (
                       <button
                         key={item.id}
@@ -2424,95 +2843,203 @@ export default function PhoneModal({
                           setYtEmbedVideoId(item.videoId);
                           soundFX.playChime();
                         }}
-                        className="w-full p-2 rounded-xl bg-[#0d1522] border border-slate-800 hover:border-rose-500/50 text-right flex items-center justify-between gap-2"
+                        className="w-full text-right space-y-2 group"
                       >
-                        <div className="min-w-0">
-                          <div className="text-[11px] font-bold text-white truncate">{item.title}</div>
-                          <div className="text-[9px] text-slate-400">
-                            {item.channel} · {item.published}
+                        <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black border border-white/10">
+                          <img
+                            src={`https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`}
+                            alt={item.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          />
+                          <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+                            <div className="w-10 h-10 rounded-full bg-red-600/90 flex items-center justify-center">
+                              <Play className="w-5 h-5 text-white fill-white" />
+                            </div>
+                          </div>
+                          <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold">
+                            YouTube
+                          </span>
+                        </div>
+                        <div className="flex items-start gap-2.5 px-0.5">
+                          <div className="w-8 h-8 rounded-full bg-[#272727] flex items-center justify-center text-xs font-extrabold text-red-400 shrink-0">
+                            ▶
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-white line-clamp-2 leading-snug">{item.title}</div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              {item.channel} · {item.published || 'مقترح لك'}
+                            </div>
                           </div>
                         </div>
-                        <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[9px] font-bold shrink-0">
-                          ▶ تشغيل
-                        </span>
+                      </button>
+                    ))}
+                  </>
+                )}
+
+                {ytTab === 'shorts' && (
+                  <div className="space-y-3">
+                    <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                      <Clapperboard className="w-4 h-4 text-red-500" />
+                      يوتيوب شورتس (YouTube Shorts)
+                    </div>
+                    {GHANIM_VIDEOS.map((short) => {
+                      const liked = Boolean(phoneState.instagramLikes?.[short.id]);
+                      return (
+                        <div key={short.id} className="rounded-2xl bg-black border border-white/15 overflow-hidden">
+                          <video
+                            src={short.videoSrc}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="w-full max-h-80 bg-black"
+                          />
+                          <div className="p-2.5 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-white truncate">{short.title}</div>
+                              <div className="text-[10px] text-slate-400">{short.channel} · {short.views}</div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundFX.playClick();
+                                onUpdatePhoneState((ps) => ({
+                                  ...ps,
+                                  instagramLikes: { ...(ps.instagramLikes ?? {}), [short.id]: !liked },
+                                }));
+                              }}
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                                liked ? 'bg-red-600 text-white' : 'bg-[#272727] text-slate-200'
+                              }`}
+                            >
+                              👍 {liked ? 'أعجبني' : 'إعجاب'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {ytTab === 'subscriptions' && (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3 overflow-x-auto pb-2 border-b border-white/10">
+                      {[
+                        { id: 'ghanim', label: 'غانم بوريال', emoji: '🎬' },
+                        { id: 'UCpcTrCXblq78GZrTUTLWeBw', label: 'FIFA', emoji: '⚽' },
+                        { id: 'UCWV3obpZVGgJ3j9FVhEjF2Q', label: 'ريال مدريد', emoji: '👑' },
+                        { id: 'UC14UlmYlSNiQCBe9Eookf_A', label: 'برشلونة', emoji: '🔵' },
+                        { id: 'UC_B6g1tB1e4N_1J9pA6X-0Q', label: 'دوري روشن', emoji: '🇸🇦' },
+                      ].map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => {
+                            if (sub.id === 'ghanim') {
+                              setYtSearchSubmitted('غانم');
+                              setYtTab('home');
+                            } else {
+                              setYtSearchSubmitted('');
+                              setYtChannelId(sub.id);
+                              setYtTab('home');
+                            }
+                          }}
+                          className="flex flex-col items-center gap-1 shrink-0"
+                        >
+                          <div className="w-11 h-11 rounded-full bg-[#272727] border border-white/15 flex items-center justify-center text-base">
+                            {sub.emoji}
+                          </div>
+                          <span className="text-[10px] text-slate-300 max-w-[56px] truncate">{sub.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {ytLiveFeed.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveVideoId(null);
+                          setYtEmbedVideoId(item.videoId);
+                        }}
+                        className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-[#181818] border border-white/10 text-right"
+                      >
+                        <img
+                          src={`https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`}
+                          alt={item.title}
+                          className="w-28 aspect-video rounded-lg object-cover shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold text-white line-clamp-2">{item.title}</div>
+                          <div className="text-[9px] text-slate-400 mt-1">{item.channel} · {item.published}</div>
+                        </div>
                       </button>
                     ))}
                   </div>
                 )}
+
+                {ytTab === 'you' && (
+                  <div className="space-y-3">
+                    <div className="p-3 rounded-2xl bg-[#181818] border border-white/10 flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-full bg-red-600 text-white text-lg font-extrabold flex items-center justify-center">
+                        {career.profile.fullName.slice(0, 1)}
+                      </div>
+                      <div>
+                        <div className="text-sm font-extrabold text-white">{career.profile.fullName}</div>
+                        <div className="text-[11px] text-slate-400">
+                          السجل: {(phoneState.watchedVideoIds ?? []).length} فيديو مشاهد
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-xs font-bold text-slate-300">سجل المشاهدة</div>
+                    {youtubeVideos
+                      .filter((v) => (phoneState.watchedVideoIds ?? []).includes(v.id))
+                      .map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => setActiveVideoId(v.id)}
+                          className="w-full p-2.5 rounded-xl bg-[#181818] border border-white/10 text-right flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-white truncate">{v.title}</div>
+                            <div className="text-[10px] text-slate-400">{v.channel}</div>
+                          </div>
+                          <span className="text-[10px] text-red-400 font-bold shrink-0">▶ إعادة</span>
+                        </button>
+                      ))}
+                  </div>
+                )}
               </div>
 
-              {activeVideoId && (() => {
-                const vid = youtubeVideos.find((v) => v.id === activeVideoId);
-                if (!vid) return null;
-                return (
-                  <div className="p-3.5 rounded-2xl bg-black/80 border border-rose-500/50 space-y-2.5">
-                    {vid.videoSrc ? (
-                      <video
-                        src={vid.videoSrc}
-                        controls
-                        autoPlay
-                        playsInline
-                        className="w-full rounded-xl max-h-64 bg-black border border-white/15"
-                      />
-                    ) : (
-                      <div className="h-32 rounded-xl bg-gradient-to-tr from-rose-950 via-slate-900 to-emerald-950 flex flex-col items-center justify-center p-3 text-center border border-white/15">
-                        <Play className="w-9 h-9 text-rose-400 mb-1" />
-                        <div className="text-xs font-extrabold text-white line-clamp-2">{vid.title}</div>
-                        <div className="text-[10px] text-emerald-300 mt-1">قيد التشغيل الآن · {vid.duration}</div>
-                      </div>
-                    )}
-                    <div className="text-xs font-extrabold text-white">{vid.title}</div>
-                    <p className="text-xs text-slate-300">{vid.description}</p>
+              {/* Sticky YouTube Bottom Navigation Bar */}
+              <div className="px-2 py-2 bg-[#0f0f0f] border-t border-white/15 grid grid-cols-4 gap-1">
+                {(
+                  [
+                    { id: 'home', label: 'الرئيسية', Icon: Home },
+                    { id: 'shorts', label: 'شورتس', Icon: Clapperboard },
+                    { id: 'subscriptions', label: 'الاشتراكات', Icon: Tv },
+                    { id: 'you', label: 'أنت', Icon: User },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const active = ytTab === id;
+                  return (
                     <button
+                      key={id}
                       type="button"
-                      onClick={() => setActiveVideoId(null)}
-                      className="w-full py-1.5 rounded-lg bg-slate-800 text-xs text-slate-200 font-bold"
+                      onClick={() => setYtTab(id)}
+                      className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg transition ${
+                        active ? 'text-white' : 'text-slate-500 hover:text-slate-300'
+                      }`}
                     >
-                      إغلاق المشغل
+                      <Icon className={`w-4 h-4 ${active ? 'stroke-[2.5]' : ''}`} />
+                      <span className="text-[9px] font-bold">{label}</span>
                     </button>
-                  </div>
-                );
-              })()}
-
-              {youtubeVideos.map((v) => {
-                const watched = (phoneState.watchedVideoIds ?? []).includes(v.id);
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveVideoId(v.id);
-                      soundFX.playChime();
-                      if (!watched) {
-                        onUpdatePhoneState((ps) => ({
-                          ...ps,
-                          watchedVideoIds: [...(ps.watchedVideoIds ?? []), v.id],
-                        }));
-                        onWatchVideoReward?.(v.id);
-                      }
-                    }}
-                    className="w-full p-3 rounded-2xl bg-black/55 border border-white/10 hover:border-rose-500/45 text-right space-y-1.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="text-xs font-extrabold text-white">{v.title}</div>
-                      <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-mono-num shrink-0">
-                        {v.duration}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>{v.channel}</span>
-                      <span>{v.views}</span>
-                    </div>
-                    {watched && (
-                      <div className="text-[10px] text-emerald-400 font-bold">
-                        ✓ تمت المشاهدة (+معنويات)
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* 7. MINI-GAME */}
           {!callSession && route === 'minigame' && (
