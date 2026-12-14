@@ -275,6 +275,38 @@ export default function Shop3D({
     exitPad.position.set(0, 0.025, shopD / 2 - 0.5);
     scene.add(backWall, leftWall, rightWall, frontLeft, frontRight, exitPad);
 
+    // Modern Interior Neon Ceiling Strips & Stocked Wall Shelves
+    [-3.5, 3.5].forEach((lx) => {
+      const neonStrip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.08, shopD * 0.72),
+        new THREE.MeshStandardMaterial({ color: meta.accent, emissive: meta.accent, emissiveIntensity: 1.4 })
+      );
+      neonStrip.position.set(lx, shopH - 0.12, 0);
+      scene.add(neonStrip);
+    });
+    const shelfColors = ['#38bdf8', '#f59e0b', '#10b981', '#ec4899', '#a855f7'];
+    [-shopW / 2 + 0.55, shopW / 2 - 0.55].forEach((sx) => {
+      const shelfUnit = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 2.5, shopD * 0.68),
+        new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45 })
+      );
+      shelfUnit.position.set(sx, 1.25, -0.3);
+      scene.add(shelfUnit);
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 4; col++) {
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(0.36, 0.36, 0.46),
+            new THREE.MeshStandardMaterial({
+              color: shelfColors[(row + col) % shelfColors.length],
+              roughness: 0.35,
+            })
+          );
+          box.position.set(sx + (sx < 0 ? 0.22 : -0.22), 0.7 + row * 0.72, -2.5 + col * 1.45);
+          scene.add(box);
+        }
+      }
+    });
+
     // 3D Product Showcase Pedestals Inside Each Store
     if (shopKind === 'dealership') {
       [-4.2, 4.2].forEach((cx, ci) => {

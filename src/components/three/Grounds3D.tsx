@@ -280,6 +280,33 @@ function buildExteriorHouseMesh(tier: number, accentHex: string): THREE.Group {
   roof.castShadow = true;
   g.add(roof);
 
+  // Pitched Architectural Roof Crown & Decorative Gold Trim
+  const pitchedRoof = new THREE.Mesh(
+    new THREE.ConeGeometry(Math.max(w, d) * 0.62, 2.2, 4),
+    new THREE.MeshStandardMaterial({ color: tier >= 4 ? '#78350f' : '#334155', roughness: 0.55 })
+  );
+  pitchedRoof.position.y = h + 1.55;
+  pitchedRoof.rotation.y = Math.PI / 4;
+  pitchedRoof.castShadow = true;
+  g.add(pitchedRoof);
+
+  const goldTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.25, 0.16, d + 0.25),
+    new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.7, roughness: 0.25 })
+  );
+  goldTrim.position.y = h + 0.04;
+  g.add(goldTrim);
+
+  // Front Landscaped Hedges
+  [-w * 0.36, w * 0.36].forEach((hx) => {
+    const hedge = new THREE.Mesh(
+      new THREE.BoxGeometry(1.6, 0.65, 0.75),
+      new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.85 })
+    );
+    hedge.position.set(hx, 0.35, -d / 2 - 0.55);
+    g.add(hedge);
+  });
+
   if (tier >= 2) {
     const wing = new THREE.Mesh(new THREE.BoxGeometry(w * 0.44, h * 0.78, d * 0.65), wallMat);
     wing.position.set(w * 0.65, (h * 0.78) / 2 + 0.06, 0.4);
@@ -374,12 +401,26 @@ function buildShopBuilding(
   rightWall.position.set(w / 2 - 0.125, h / 2, 0);
   rightWall.castShadow = true;
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.28, d + 0.3), wallMat);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.34, d + 0.45), wallMat);
   roof.position.set(0, h - 0.14, 0);
   roof.castShadow = true;
 
-  // Front Wall with Wide Open Entrance Doorway (doorW = 3.2m) + Glass Storefront Windows
+  // Glowing Architectural Neon Roof Trim + Modern Front Columns
+  const roofNeonTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.52, 0.18, d + 0.52),
+    new THREE.MeshStandardMaterial({ color: awningColor, emissive: awningColor, emissiveIntensity: 0.75, roughness: 0.25 })
+  );
+  roofNeonTrim.position.set(0, h + 0.06, 0);
+  const colMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3, metalness: 0.25 });
   const doorW = 3.2;
+  [-doorW / 2 - 0.18, doorW / 2 + 0.18].forEach((cx) => {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.32, h, 0.36), colMat);
+    pillar.position.set(cx, h / 2, d / 2 - 0.04);
+    g.add(pillar);
+  });
+  g.add(roofNeonTrim);
+
+  // Front Wall with Wide Open Entrance Doorway (doorW = 3.2m) + Glass Storefront Windows
   const sideW = Math.max(1.2, (w - doorW) / 2);
   const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(sideW, h, 0.2), glassMat);
   frontLeft.position.set(-(doorW / 2 + sideW / 2), h / 2, d / 2 - 0.1);
