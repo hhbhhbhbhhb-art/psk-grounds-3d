@@ -546,6 +546,39 @@ export async function sendWhatsAppGroupMessageApi(
   return res.group;
 }
 
+export interface DirectoryPlayerEntry {
+  accountId: string;
+  careerId: string;
+  name: string;
+  phoneNumber: string;
+  clubName: string;
+  ovr: number;
+}
+
+export async function fetchPhoneDirectoryApi(token: string): Promise<DirectoryPlayerEntry[]> {
+  const res = await apiJson<{ players: DirectoryPlayerEntry[] }>('/api/phone/directory', {}, token);
+  return res.players ?? [];
+}
+
+export async function searchRealGoogleApi(q: string): Promise<{
+  results: Array<{ title: string; snippet: string; url: string; displayUrl: string }>;
+  instantAnswer: string;
+}> {
+  return apiJson(`/api/search/google?q=${encodeURIComponent(q)}`, {});
+}
+
+export async function askRealAiApi(
+  token: string,
+  prompt: string,
+  careerSummary: string
+): Promise<{ reply: string; source: string }> {
+  return apiJson(
+    '/api/ai/chat',
+    { method: 'POST', body: JSON.stringify({ prompt, careerSummary }) },
+    token
+  );
+}
+
 export async function fetchAdminSuggestionsApi(token: string): Promise<GameSuggestion[]> {
   const res = await apiJson<{ suggestions: GameSuggestion[] }>(
     '/api/admin/suggestions',
