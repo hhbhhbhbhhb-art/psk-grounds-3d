@@ -137,12 +137,18 @@ export default function OnlineMatch3D({
       awayClub.primaryColor === homeClub.primaryColor ? '#e11d48' : awayClub.primaryColor;
 
     const { renderer, isSoftwareGl, setupEnvironment, afterDraw } = createStudioRenderer(container);
+    const isMobilePerf = window.innerWidth < 900 || deviceMode === 'mobile';
+    if (isMobilePerf) {
+      renderer.setPixelRatio(1);
+    }
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#07101c');
     scene.fog = new THREE.FogExp2('#07101c', 0.0068);
-    setupEnvironment(scene);
+    if (!isMobilePerf) {
+      setupEnvironment(scene);
+    }
 
     const weatherFX = applySceneWeatherAtmosphere(scene, activeWeather);
 
@@ -166,7 +172,7 @@ export default function OnlineMatch3D({
       activeWeather === 'night' ? 1.15 : activeWeather === 'rain' ? 1.3 : 1.9
     );
     sun.position.set(28, 42, 24);
-    sun.castShadow = !isSoftwareGl;
+    sun.castShadow = !isSoftwareGl && !isMobilePerf;
     sun.shadow.mapSize.set(1024, 1024);
     scene.add(sun);
 
@@ -176,7 +182,7 @@ export default function OnlineMatch3D({
       homeColor: homeClub.primaryColor,
       awayColor: awayPrimary,
       maxAniso,
-      crowdCount: 320,
+      crowdCount: isMobilePerf ? 80 : 220,
       weather: activeWeather,
     });
     scene.add(stadium);
@@ -391,7 +397,7 @@ export default function OnlineMatch3D({
       prevPad.tackle = gpNow.tackle;
       prevPad.cam = gpNow.cameraToggle;
 
-      if (elapsed - lastSendTime >= 0.05) {
+      if (elapsed - lastSendTime >= 0.08) {
         lastSendTime = elapsed;
         if (!matchRef.current.ended) {
           sendInputRef.current(readInputs());
@@ -496,8 +502,18 @@ export default function OnlineMatch3D({
       <MobileLandscapeGuard />
       <div ref={mountRef} className="w-full h-full" />
 
+      {/* Top HUD Collapse/Expand Toggle */}
+      <button
+        type="button"
+        onClick={() => setHudOpen((v) => !v)}
+        className="pointer-events-auto fixed top-2.5 left-2.5 z-30 px-2.5 py-1 rounded-lg bg-[#0b1320]/85 hover:bg-slate-800 border border-slate-600/70 text-[11px] font-extrabold text-slate-200 shadow-lg backdrop-blur-sm"
+      >
+        {hudOpen ? '👁️ إخفاء الأعلى' : '👁️ إظهار الأعلى'}
+      </button>
+
       {/* Top Scoreboard */}
-      <div className="absolute top-3 inset-x-4 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+      {hudOpen && (
+      <div className="absolute top-10 inset-x-4 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
         <div className="pointer-events-auto bg-[#0b1320]/92 border border-slate-700/80 rounded-xl px-4 py-2 flex flex-wrap items-center gap-3">
           <span className="text-xs font-bold text-sky-400 whitespace-nowrap">
             {match.competitionLabel ?? `أونلاين · ${room.code}`}
@@ -556,6 +572,7 @@ export default function OnlineMatch3D({
           )}
         </div>
       </div>
+      )}
 
       {match.banner && (
         <div className="pointer-events-none absolute top-24 left-1/2 -translate-x-1/2 px-6 py-2.5 rounded-xl bg-emerald-600/95 border border-emerald-300/40 text-white font-display text-xl sm:text-2xl font-extrabold shadow-2xl text-center">
