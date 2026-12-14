@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { CareerState, PropertyItem } from '../../types/career';
 import { FamilyActivityType, getClubById, getChildStage } from '../../engine/careerLogic';
+import { getInvitableGuests, InvitableGuest } from '../../engine/socialInvites';
 import {
   animatePlayerRig,
   createLuxuryCarModel,
   createPlayerModel,
+  PlayerRig,
 } from '../../three/models';
 import { createStudioRenderer } from '../../three/rendererSetup';
 import {
@@ -329,6 +331,10 @@ export default function House3D({
   const partyEndsAtRef = useRef<number>(0);
   partyEndsAtRef.current = partyEndsAt;
   const partyActive = partyEndsAt > Date.now();
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [invitedGuests, setInvitedGuests] = useState<InvitableGuest[]>([]);
+  const invitedGuestsRef = useRef<InvitableGuest[]>([]);
+  invitedGuestsRef.current = invitedGuests;
 
   // Remote house likes / stars
   const [remoteLikes, setRemoteLikes] = useState<number>(visitorConfig?.likesCount ?? 0);
@@ -2450,6 +2456,45 @@ export default function House3D({
         animatePlayerRig(playerRig, speed, elapsed, 0);
       }
 
+      // Spawn & animate invited friends / teammates / coach inside House living room
+      const houseGuestSpots: [number, number][] = [
+        [-2.4, 2.2],
+        [2.4, 2.2],
+        [-3.2, 0.4],
+        [3.2, 0.4],
+        [0, 3.6],
+        [-1.4, -1.0],
+        [1.4, -1.0],
+      ];
+      const hostRigMap = (scene as THREE.Scene & { __houseGuestRigs?: Map<string, PlayerRig> });
+      if (!hostRigMap.__houseGuestRigs) hostRigMap.__houseGuestRigs = new Map();
+      invitedGuestsRef.current.forEach((g, idx) => {
+        let rig = hostRigMap.__houseGuestRigs!.get(g.id);
+        if (!rig) {
+          rig = createPlayerModel({
+            appearance: {
+              skinTone: g.skinTone,
+              hairStyle: 'short',
+              hairColor: g.hairColor,
+              facialHair: g.category === 'coach' ? 'beard' : 'none',
+              bootColor: '#0f172a',
+            },
+            primaryColor: g.primaryColor,
+            secondaryColor: g.secondaryColor,
+            jerseyNumber: g.jerseyNumber,
+            heightCm: 178,
+            maxAniso: renderer.capabilities.getMaxAnisotropy(),
+            highlightRingColor: g.category === 'coach' ? '#facc15' : '#38bdf8',
+          });
+          const [gx, gz] = houseGuestSpots[idx % houseGuestSpots.length];
+          rig.root.position.set(gx, 0, gz);
+          rig.root.rotation.y = Math.atan2(-gx, -gz);
+          scene.add(rig.root);
+          hostRigMap.__houseGuestRigs!.set(g.id, rig);
+        }
+        animatePlayerRig(rig, 0.2, elapsed + idx, 0);
+      });
+
       // Proximity hints
       const distPhone = playerRig.root.position.distanceTo(phoneGroup.position);
       const distTv = playerRig.root.position.distanceTo(tvConsole.position);
@@ -2900,6 +2945,13 @@ export default function House3D({
                 }`}
               >
                 {partyActive ? '🪩 الحفلة شغالة الآن! 🎶' : '🎉 إقامة حفلة وتجمع في البيت'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setInviteModalOpen(true)}
+                className="px-2 py-1.5 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-200 hover:bg-sky-500/30 text-[10px] font-extrabold col-span-2"
+              >
+                👥 دعوة أصدقاء / زملاء / مدرب للبيت ({invitedGuests.length})
               </button>
               <button
                 type="button"
@@ -3465,6 +3517,56 @@ export default function House3D({
                   </table>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Invite Friends / Teammates / Coach Modal inside House */}
+      {inviteModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#0b1320] border-2 border-sky-500/60 rounded-2xl p-4 space-y-3 shadow-2xl max-h-[80vh] flex flex-col">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-sky-300">🏡 دعوة ضيوف إلى منزلك</h3>
+              <button
+                type="button"
+                onClick={() => setInviteModalOpen(false)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold"
+              >
+                إغلاق
+              </button>
+            </div>
+            <div className="space-y-2 overflow-y-auto flex-1">
+              {getInvitableGuests(career).map((g) => {
+                const already = invitedGuests.some((x) => x.id === g.id);
+                return (
+                  <div
+                    key={g.id}
+                    className="p-2.5 rounded-xl bg-[#080d14] border border-slate-800 flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <div className="text-xs font-extrabold text-white">{g.name}</div>
+                      <div className="text-[10px] text-slate-400">{g.roleLabel}</div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={already}
+                      onClick={() => {
+                        setInvitedGuests((prev) => (prev.some((x) => x.id === g.id) ? prev : [...prev, g]));
+                        soundFX.playChime();
+                        setGameRoomToast(`🏡 وصل ${g.name} إلى بيتك للزيارة!`);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold ${
+                        already
+                          ? 'bg-emerald-700/40 text-emerald-300'
+                          : 'bg-sky-600 hover:bg-sky-500 text-white'
+                      }`}
+                    >
+                      {already ? 'في البيت ✓' : 'دعوة للبيت'}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
