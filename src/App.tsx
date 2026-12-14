@@ -18,14 +18,21 @@ import Unveiling3D from './components/three/Unveiling3D';
 import { LAND_BUILD_OPTIONS } from './data/clubs';
 import { AdminForceMatchPayload, usePhoneSocket } from './hooks/usePhoneSocket';
 import {
+  clearAuthSession,
   createCareerApi,
   deleteCareerApi,
+  fetchMeApi,
   fetchParentHouseApi,
   getActiveCareer,
+  getCachedOnlineAccount,
   getLegacyLocalCareers,
+  getOrCreateOfflineSoloAccount,
+  isOfflineToken,
+  loadAuthSession,
   loginAccountApi,
   MAX_CAREERS_PER_ACCOUNT,
   registerAccountApi,
+  saveAuthSession,
   saveLocalAccountSnapshot,
   selectCareerApi,
   selectLocalCareer,
@@ -83,11 +90,45 @@ interface AdminSession {
   email: string;
 }
 
+function getInitialRestoredSession(): {
+  token: string | null;
+  account: UserAccount | null;
+  adminSession: AdminSession | null;
+  screen: GameScreen;
+} {
+  const saved = loadAuthSession();
+  if (!saved) {
+    return { token: null, account: null, adminSession: null, screen: 'auth' };
+  }
+  const tok = saved.token;
+  let acc: UserAccount | null = null;
+  if (tok) {
+    acc = isOfflineToken(tok) ? getOrCreateOfflineSoloAccount() : getCachedOnlineAccount();
+  }
+  if (!acc && !saved.adminSession) {
+    return { token: null, account: null, adminSession: null, screen: 'auth' };
+  }
+  const nextScreen: GameScreen = acc
+    ? acc.activeCareerId
+      ? 'hub'
+      : 'careers'
+    : saved.adminSession
+      ? 'admin'
+      : 'auth';
+  return {
+    token: tok,
+    account: acc,
+    adminSession: saved.adminSession,
+    screen: nextScreen,
+  };
+}
+
 export default function App() {
-  const [token, setToken] = useState<string | null>(null);
-  const [currentAccount, setCurrentAccount] = useState<UserAccount | null>(null);
-  const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
-  const [screen, setScreen] = useState<GameScreen>('auth');
+  const initialSession = useMemo(() => getInitialRestoredSession(), []);
+  const [token, setToken] = useState<string | null>(initialSession.token);
+  const [currentAccount, setCurrentAccount] = useState<UserAccount | null>(initialSession.account);
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(initialSession.adminSession);
+  const [screen, setScreen] = useState<GameScreen>(initialSession.screen);
 
   const [limitWarning, setLimitWarning] = useState(false);
   const [activeDrill, setActiveDrill] = useState<TrainingDrillType>('shooting');
@@ -122,6 +163,7 @@ export default function App() {
 
   useEffect(() => {
     setUnauthorizedHandler((msg) => {
+      clearAuthSession();
       setToken(null);
       setCurrentAccount(null);
       currentAccountRef.current = null;
@@ -134,6 +176,25 @@ export default function App() {
     });
     return () => setUnauthorizedHandler(null);
   }, []);
+
+  // Refresh saved account session from server on startup without forcing logout on transient errors
+  useEffect(() => {
+    if (!initialSession.token || isOfflineToken(initialSession.token)) return;
+    let active = true;
+    fetchMeApi(initialSession.token)
+      .then((res) => {
+        if (!active || !res.account) return;
+        saveLocalAccountSnapshot(res.account);
+        currentAccountRef.current = res.account;
+        setCurrentAccount(res.account);
+      })
+      .catch(() => {
+        // Keep cached session if offline or transient error (401 is handled by unauthorizedHandler)
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialSession.token]);
 
   const setCareer = (
     updater: CareerState | null | ((prev: CareerState | null) => CareerState | null)
@@ -291,6 +352,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    clearAuthSession();
     setToken(null);
     setCurrentAccount(null);
     currentAccountRef.current = null;
@@ -383,13 +445,16 @@ export default function App() {
                 setSessionNotice(null);
                 const res = await registerAccountApi(name, email, password);
                 if (res.role === 'admin' && res.admin) {
-                  setAdminSession({
+                  const nextAdmin = {
                     token: res.token,
                     name: res.admin.name,
                     email: res.admin.email,
-                  });
+                  };
+                  setAdminSession(nextAdmin);
                   if (res.account) {
                     const uTok = res.userToken ?? res.token;
+                    saveAuthSession({ token: uTok, adminSession: nextAdmin });
+                    saveLocalAccountSnapshot(res.account);
                     tokenRef.current = uTok;
                     currentAccountRef.current = res.account;
                     setToken(uTok);
@@ -397,6 +462,7 @@ export default function App() {
                     setLimitWarning(false);
                     setScreen('careers');
                   } else {
+                    saveAuthSession({ token: null, adminSession: nextAdmin });
                     setToken(null);
                     setCurrentAccount(null);
                     setLimitWarning(false);
@@ -405,6 +471,8 @@ export default function App() {
                   return null;
                 }
                 if (res.account) {
+                  saveAuthSession({ token: res.token, adminSession: null });
+                  saveLocalAccountSnapshot(res.account);
                   setToken(res.token);
                   setCurrentAccount(res.account);
                   setAdminSession(null);
@@ -422,13 +490,16 @@ export default function App() {
                 setSessionNotice(null);
                 const res = await loginAccountApi(name, email, password);
                 if (res.role === 'admin' && res.admin) {
-                  setAdminSession({
+                  const nextAdmin = {
                     token: res.token,
                     name: res.admin.name,
                     email: res.admin.email,
-                  });
+                  };
+                  setAdminSession(nextAdmin);
                   if (res.account) {
                     const uTok = res.userToken ?? res.token;
+                    saveAuthSession({ token: uTok, adminSession: nextAdmin });
+                    saveLocalAccountSnapshot(res.account);
                     tokenRef.current = uTok;
                     currentAccountRef.current = res.account;
                     setToken(uTok);
@@ -436,6 +507,7 @@ export default function App() {
                     setLimitWarning(false);
                     setScreen('careers');
                   } else {
+                    saveAuthSession({ token: null, adminSession: nextAdmin });
                     setToken(null);
                     setCurrentAccount(null);
                     setLimitWarning(false);
@@ -444,6 +516,8 @@ export default function App() {
                   return null;
                 }
                 if (res.account) {
+                  saveAuthSession({ token: res.token, adminSession: null });
+                  saveLocalAccountSnapshot(res.account);
                   setToken(res.token);
                   setCurrentAccount(res.account);
                   setAdminSession(null);
