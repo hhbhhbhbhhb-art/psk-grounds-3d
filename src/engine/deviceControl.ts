@@ -240,16 +240,8 @@ export function useDeviceMode(): [ControlDeviceMode, (mode: ControlDeviceMode) =
 }
 
 export function tryLockLandscape(): void {
-  try {
-    const orient = screen?.orientation as { lock?: (mode: string) => Promise<void> } | undefined;
-    if (orient && typeof orient.lock === 'function') {
-      orient.lock('landscape').catch(() => {
-        // Browsers require fullscreen/PWA for hard orientation lock; overlay handles fallback
-      });
-    }
-  } catch {
-    // ignore
-  }
+  // Portrait and landscape are both supported across all screens and matches
+  tryUnlockOrientation();
 }
 
 export function tryUnlockOrientation(): void {

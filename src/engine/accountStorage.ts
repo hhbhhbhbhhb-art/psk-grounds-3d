@@ -15,6 +15,30 @@ export const OFFLINE_TOKEN = '__OFFLINE_LOCAL__';
 const OFFLINE_SOLO_ACCOUNT_KEY = 'legend_career_offline_solo_v1';
 const CACHED_ONLINE_ACCOUNT_KEY = 'legend_career_cached_account_v1';
 const AUTH_SESSION_STORAGE_KEY = 'legend_career_auth_session_v1';
+const ACCOUNTS_BACKUP_BY_EMAIL_KEY = 'legend_career_accounts_backup_v1';
+
+export function getBackupAccountByEmail(email: string): UserAccount | null {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_BACKUP_BY_EMAIL_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, UserAccount>;
+    return map[email.trim().toLowerCase()] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBackupAccountByEmail(account: UserAccount): void {
+  try {
+    if (!account || account.id === 'offline_solo' || !account.email) return;
+    const raw = localStorage.getItem(ACCOUNTS_BACKUP_BY_EMAIL_KEY);
+    const map: Record<string, UserAccount> = raw ? (JSON.parse(raw) as Record<string, UserAccount>) : {};
+    map[account.email.trim().toLowerCase()] = account;
+    localStorage.setItem(ACCOUNTS_BACKUP_BY_EMAIL_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export interface PersistedAuthSession {
   token: string | null;
@@ -108,10 +132,26 @@ export async function loginAccountApi(
   email: string,
   password: string
 ): Promise<AuthSessionResult> {
+  const backupAccount = getBackupAccountByEmail(email);
   return apiJson<AuthSessionResult>('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ name, email, password }),
+    body: JSON.stringify({ name, email, password, backupAccount }),
   });
+}
+
+export async function restoreAccountCareersApi(
+  token: string,
+  account: UserAccount
+): Promise<UserAccount> {
+  const res = await apiJson<{ account: UserAccount }>(
+    '/api/account/restore',
+    {
+      method: 'POST',
+      body: JSON.stringify({ account }),
+    },
+    token
+  );
+  return res.account;
 }
 
 export async function fetchMeApi(
@@ -553,6 +593,7 @@ export function saveLocalAccountSnapshot(account: UserAccount): UserAccount {
         ? OFFLINE_SOLO_ACCOUNT_KEY
         : CACHED_ONLINE_ACCOUNT_KEY;
     localStorage.setItem(key, JSON.stringify(account));
+    saveBackupAccountByEmail(account);
   } catch {
     // Ignore storage quota errors
   }
