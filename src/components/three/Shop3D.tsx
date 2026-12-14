@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { DoorOpen, ShoppingBag, Smartphone, Sparkles, Users } from 'lucide-react';
+import { DoorOpen, ShoppingBag, Smartphone, Sparkles, Users, X } from 'lucide-react';
 import { getClubById } from '../../engine/careerLogic';
-import { readGamepadSnapshot } from '../../engine/deviceControl';
+import { readGamepadSnapshot, useDeviceMode } from '../../engine/deviceControl';
 import { getInvitableGuests, InvitableGuest } from '../../engine/socialInvites';
 import { animatePlayerRig, createPlayerModel, PlayerRig } from '../../three/models';
 import { createStudioRenderer } from '../../three/rendererSetup';
 import { createSidewalkTexture } from '../../three/textures';
 import { CareerState } from '../../types/career';
 import { soundFX } from '../../utils/audio';
+import { VirtualJoystick } from '../DeviceControlSelector';
 
 export type EnterableShopKind =
   | 'phone_store'
@@ -88,13 +89,17 @@ export default function Shop3D({
   onToyBought,
   onOpenPhone,
 }: Shop3DProps) {
+  const [deviceMode] = useDeviceMode();
   const mountRef = useRef<HTMLDivElement | null>(null);
   const moveRef = useRef({ x: 0, z: 0 });
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
   const nearExitRef = useRef(false);
+  const nearClerkRef = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
   const [nearExit, setNearExit] = useState(false);
+  const [nearClerk, setNearClerk] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [invitedGuests, setInvitedGuests] = useState<InvitableGuest[]>([]);
   const invitedGuestsRef = useRef<InvitableGuest[]>([]);
@@ -259,12 +264,18 @@ export default function Shop3D({
     let lastPtrY = 0;
     const sCanvas = renderer.domElement;
     sCanvas.style.touchAction = 'none';
+    let downClientX = 0;
+    let downClientY = 0;
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
     const onSPointerDown = (e: PointerEvent) => {
       if (e.target !== sCanvas) return;
       draggingCam = true;
       activePtrId = e.pointerId;
       lastPtrX = e.clientX;
       lastPtrY = e.clientY;
+      downClientX = e.clientX;
+      downClientY = e.clientY;
     };
     const onSPointerMove = (e: PointerEvent) => {
       if (!draggingCam || (activePtrId !== null && e.pointerId !== activePtrId)) return;
@@ -277,8 +288,19 @@ export default function Shop3D({
     };
     const onSPointerUp = (e: PointerEvent) => {
       if (activePtrId !== null && e.pointerId !== activePtrId) return;
+      const moved = Math.hypot(e.clientX - downClientX, e.clientY - downClientY);
       draggingCam = false;
       activePtrId = null;
+      if (moved < 10) {
+        const rect = sCanvas.getBoundingClientRect();
+        pointerNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+        pointerNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const hits = raycaster.intersectObjects([clerk.root, desk], true);
+        if (hits.length > 0 && nearClerkRef.current) {
+          setMenuOpen(true);
+        }
+      }
     };
     const onSWheel = (e: WheelEvent) => {
       camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.005, 3.5, 11);
@@ -291,8 +313,12 @@ export default function Shop3D({
 
     const onKeyDown = (e: KeyboardEvent) => {
       keys[e.code] = true;
-      if (e.code === 'KeyE' && playerRig.root.position.z > shopD / 2 - 2.2 && Math.abs(playerRig.root.position.x) < 2.2) {
-        onExitRef.current();
+      if (e.code === 'KeyE') {
+        if (nearExitRef.current) {
+          onExitRef.current();
+        } else if (nearClerkRef.current) {
+          setMenuOpen((v) => !v);
+        }
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -417,6 +443,13 @@ export default function Shop3D({
         setNearExit(isNowNearExit);
       }
 
+      const isNowNearClerk =
+        playerRig.root.position.z < -shopD / 2 + 4.4 && Math.abs(playerRig.root.position.x) < 3.6;
+      if (isNowNearClerk !== nearClerkRef.current) {
+        nearClerkRef.current = isNowNearClerk;
+        setNearClerk(isNowNearClerk);
+      }
+
       const hDist = Math.cos(camPitch) * camDist;
       const vDist = Math.sin(camPitch) * camDist;
       camera.position.x = THREE.MathUtils.damp(
@@ -459,63 +492,101 @@ export default function Shop3D({
       <div ref={mountRef} className="w-full h-full" />
 
       {/* Top HUD */}
-      <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto px-4 py-2 rounded-xl bg-[#0b1320]/90 border border-slate-700 text-white flex items-center gap-3 shadow-lg">
-          <span className="text-sm font-extrabold">{meta.title}</span>
+      <div className="absolute top-3 inset-x-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div className="pointer-events-auto px-3 py-1.5 rounded-xl bg-[#0b1320]/90 border border-slate-700 text-white flex items-center gap-2.5 shadow-lg">
+          <span className="text-xs sm:text-sm font-extrabold">{meta.title}</span>
           <span className="text-xs font-mono-num text-emerald-400 font-bold">
             ${career.bankBalance.toLocaleString()}
           </span>
         </div>
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           {shopKind === 'restaurant' && (
             <button
               type="button"
               onClick={() => setInviteModalOpen(true)}
-              className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5"
+              className="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1"
             >
-              <Users className="w-4 h-4" /> دعوة للمطعم ({invitedGuests.length})
+              <Users className="w-3.5 h-3.5" /> دعوة للمطعم ({invitedGuests.length})
             </button>
           )}
           {onOpenPhone && (
             <button
               type="button"
               onClick={onOpenPhone}
-              className="px-3 py-2 rounded-xl bg-sky-600/85 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5"
+              className="px-2.5 py-2 rounded-xl bg-sky-600/85 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1"
             >
-              <Smartphone className="w-4 h-4" /> فتح الجوال
+              <Smartphone className="w-3.5 h-3.5" /> الجوال
             </button>
           )}
           <button
             type="button"
             onClick={onExit}
-            className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5"
+            className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1"
           >
-            <DoorOpen className="w-4 h-4" /> خروج للشارع
+            <DoorOpen className="w-3.5 h-3.5" /> خروج
           </button>
         </div>
       </div>
 
       {toast && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xl">
+        <div className="absolute top-20 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-xl z-30">
           {toast}
         </div>
       )}
 
-      {nearExit && (
-        <div className="absolute bottom-36 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-emerald-600/95 text-white text-xs font-extrabold shadow-lg">
+      {/* Prompt when near Clerk */}
+      {nearClerk && !menuOpen && (
+        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-30">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            className="px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow-2xl border-2 border-white/40 flex items-center gap-2 animate-bounce"
+          >
+            <ShoppingBag className="w-4 h-4" />
+            تحدث مع الموظف / عرض البضاعة [E]
+          </button>
+        </div>
+      )}
+
+      {nearExit && !menuOpen && (
+        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-rose-600/95 text-white text-xs font-extrabold shadow-lg z-30">
           🚪 اضغط [E] أو زر الخروج للعودة للشارع
         </div>
       )}
 
-      {/* Interactive Shop Counter Items Bar at Bottom */}
-      <div className="absolute bottom-3 inset-x-3 max-w-4xl mx-auto rounded-2xl bg-[#0b1320]/95 border border-slate-700 p-3 shadow-2xl">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-extrabold text-slate-200 flex items-center gap-1.5">
-            <ShoppingBag className="w-4 h-4 text-emerald-400" />
-            تجوّل داخل المتجر بـ WASD واختر ما تريد شراءه:
-          </span>
-          <span className="text-[11px] text-slate-400">كل المشتريات تُحفظ فوراً</span>
+      {/* Mobile Joystick inside Shop */}
+      {deviceMode === 'mobile' && !menuOpen && !inviteModalOpen && (
+        <div className="fixed bottom-6 left-4 z-30">
+          <VirtualJoystick
+            label="تحرك بالمحل"
+            size={88}
+            variant="stick"
+            onVector={(x, z) => {
+              moveRef.current.x = x;
+              moveRef.current.z = z;
+            }}
+          />
         </div>
+      )}
+
+      {/* Centered Shop Counter Items Modal (Opened when interacting with Clerk) */}
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-[#0b1320] border-2 border-emerald-500/50 p-4 shadow-2xl space-y-3 max-h-[82vh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <ShoppingBag className="w-4 h-4 text-emerald-400" />
+                <span className="text-sm font-extrabold text-white">{meta.title} — البضاعة المتاحة</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white transition"
+                title="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
         {shopKind === 'phone_store' && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -645,7 +716,9 @@ export default function Shop3D({
             ))}
           </div>
         )}
-      </div>
+          </div>
+        </div>
+      )}
 
       {/* Invite Friends / Teammates / Coach Modal inside Restaurant */}
       {inviteModalOpen && (
