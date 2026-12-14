@@ -129,6 +129,7 @@ export default function OnlineCareerView({
   const [onlinePlayers, setOnlinePlayers] = useState<ConnectedOnlinePlayer[]>([]);
   const [invitedAccounts, setInvitedAccounts] = useState<Record<string, boolean>>({});
   const [inviteToast, setInviteToast] = useState<string | null>(null);
+  const [hudCollapsed, setHudCollapsed] = useState(false);
 
   const refreshOnlinePlayers = async () => {
     try {
@@ -315,6 +316,13 @@ export default function OnlineCareerView({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setHudCollapsed((v) => !v)}
+            className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-[#080d14] border border-slate-700 text-[11px] font-bold text-slate-200"
+          >
+            {hudCollapsed ? '👁️ إظهار الأعلى' : '👁️ إخفاء الأعلى'}
+          </button>
           <DeviceSwitcherCompact compact />
           <ControlSettingsButton compact />
           <button
@@ -344,6 +352,7 @@ export default function OnlineCareerView({
         )}
 
         {/* Live Connected Players & Room Invite Bar */}
+        {!hudCollapsed && (
         <section className="p-4 rounded-2xl bg-[#0d1522] border border-emerald-500/35 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-300">
@@ -424,6 +433,7 @@ export default function OnlineCareerView({
             </div>
           )}
         </section>
+        )}
 
         {!room ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
