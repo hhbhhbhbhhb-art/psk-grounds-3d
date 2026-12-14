@@ -3883,6 +3883,7 @@ export default function Grounds3D({
             <VirtualJoystick
               label={inVehicle ? 'قيادة السيارة' : 'تحرك بالساحة'}
               size={88}
+              variant="stick"
               onVector={(x, z) => {
                 moveInputRef.current.x = x;
                 moveInputRef.current.z = z;
