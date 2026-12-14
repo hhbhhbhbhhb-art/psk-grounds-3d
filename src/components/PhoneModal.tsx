@@ -53,11 +53,19 @@ import {
   POSITION_LABELS_AR,
 } from '../data/clubs';
 import {
+  addWhatsAppGroupMemberApi,
+  createWhatsAppGroupApi,
+  fetchInGameSocialFeedApi,
   fetchMySuggestionsApi,
+  fetchWhatsAppGroupsApi,
   lookupPhoneNumberApi,
+  saveYouTubeChannelApi,
   sendDirectMessageApi,
   sendSuggestionMessageApi,
+  sendWhatsAppGroupMessageApi,
   submitSuggestionApi,
+  uploadInGameInstagramPostApi,
+  uploadInGameYouTubeVideoApi,
 } from '../engine/accountStorage';
 import {
   computeMarketValue,
@@ -74,11 +82,15 @@ import {
   DirectChatMessage,
   GameMakerProject,
   GameSuggestion,
+  InGameInstagramPost,
+  InGameYouTubeChannel,
+  InGameYouTubeVideo,
   PhoneAppId,
   PhoneContact,
   PhoneState,
   SocialPost,
   SuggestionCategory,
+  WhatsAppGroup,
 } from '../types/career';
 import { soundFX } from '../utils/audio';
 
@@ -108,6 +120,7 @@ interface PhoneModalProps {
   onWatchVideoReward?: (videoId: string) => void;
   isAdmin?: boolean;
   onOpenAdminPanel?: () => void;
+  locationLabel?: string;
 }
 
 interface AppCatalogEntry {
@@ -139,9 +152,17 @@ const APP_CATALOG: AppCatalogEntry[] = [
   {
     id: 'whatsapp',
     name: 'واتساب',
-    subtitle: 'دردشة الأصدقاء، وكيل الأعمال، والعروض',
+    subtitle: 'دردشة الأصدقاء، القروبات، وكيل الأعمال',
     sizeMb: '42 MB',
     accentBg: 'bg-emerald-600',
+    minModel: 'standard',
+  },
+  {
+    id: 'camera',
+    name: 'الكاميرا',
+    subtitle: 'التقط صوراً في البيت والعالم المفتوح',
+    sizeMb: '28 MB',
+    accentBg: 'bg-slate-700',
     minModel: 'standard',
   },
   {
@@ -253,6 +274,7 @@ export default function PhoneModal({
   onWatchVideoReward,
   isAdmin = false,
   onOpenAdminPanel,
+  locationLabel = 'في اللعبة',
 }: PhoneModalProps) {
   const [route, setRoute] = useState<PhoneScreenRoute>(initialRoute);
   const [installingApp, setInstallingApp] = useState<PhoneAppId | null>(null);
@@ -342,11 +364,39 @@ export default function PhoneModal({
   }, [route, ytChannelId]);
 
   // WhatsApp state
-  const [waTab, setWaTab] = useState<'agent' | 'friends'>('friends');
+  const [waTab, setWaTab] = useState<'agent' | 'friends' | 'groups'>('friends');
   const [activeFriendNumber, setActiveFriendNumber] = useState<string | null>(null);
   const [friendMsgDraft, setFriendMsgDraft] = useState('');
   const [friendMsgSending, setFriendMsgSending] = useState(false);
   const [waReplyDrafts, setWaReplyDrafts] = useState<Record<string, string>>({});
+  const [waGroups, setWaGroups] = useState<WhatsAppGroup[]>([]);
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [newGroupPhones, setNewGroupPhones] = useState<string[]>([]);
+  const [newGroupExtraPhone, setNewGroupExtraPhone] = useState('');
+  const [groupMsgDraft, setGroupMsgDraft] = useState('');
+  const [addMemberPhone, setAddMemberPhone] = useState('');
+  const [waGroupStatus, setWaGroupStatus] = useState<string | null>(null);
+  const [creatingGroupOpen, setCreatingGroupOpen] = useState(false);
+
+  // Camera & In-Game Social Upload state
+  const [camStatus, setCamStatus] = useState<string | null>(null);
+  const [inGameChannels, setInGameChannels] = useState<InGameYouTubeChannel[]>([]);
+  const [inGameYtVideos, setInGameYtVideos] = useState<InGameYouTubeVideo[]>([]);
+  const [inGameIgPosts, setInGameIgPosts] = useState<InGameInstagramPost[]>([]);
+  const [myYtChName, setMyYtChName] = useState('');
+  const [myYtChHandle, setMyYtChHandle] = useState('');
+  const [myYtChDesc, setMyYtChDesc] = useState('');
+  const [ytUploadTitle, setYtUploadTitle] = useState('');
+  const [ytUploadDesc, setYtUploadDesc] = useState('');
+  const [ytUploadVideoData, setYtUploadVideoData] = useState<string | undefined>(undefined);
+  const [ytUploadThumbData, setYtUploadThumbData] = useState<string | undefined>(undefined);
+  const [ytUploading, setYtUploading] = useState(false);
+  const [ytUploadStatus, setYtUploadStatus] = useState<string | null>(null);
+  const [igMediaData, setIgMediaData] = useState<string | null>(null);
+  const [igMediaType, setIgMediaType] = useState<'image' | 'video'>('image');
+  const [igUploading, setIgUploading] = useState(false);
+  const [igUploadStatus, setIgUploadStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (!callSession || callSession.status !== 'active') {
@@ -520,6 +570,85 @@ export default function PhoneModal({
     }
   }, [route, onClearUnreadDirect]);
 
+  // Load WhatsApp groups when inside WhatsApp
+  useEffect(() => {
+    if (route !== 'whatsapp' || !token) return;
+    let alive = true;
+    const loadGroups = () => {
+      fetchWhatsAppGroupsApi(token)
+        .then((groups) => {
+          if (alive) setWaGroups(groups);
+        })
+        .catch(() => {});
+    };
+    loadGroups();
+    const iv = window.setInterval(loadGroups, 4000);
+    return () => {
+      alive = false;
+      window.clearInterval(iv);
+    };
+  }, [route, token]);
+
+  // Load in-game YouTube channels/videos & in-game Instagram media
+  const refreshInGameSocial = () => {
+    if (!token) return;
+    fetchInGameSocialFeedApi(token)
+      .then((d) => {
+        setInGameChannels(d.channels ?? []);
+        setInGameYtVideos(d.videos ?? []);
+        setInGameIgPosts(d.instagramPosts ?? []);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (route !== 'youtube' && route !== 'instagram') return;
+    refreshInGameSocial();
+  }, [route, token]);
+
+  const readFileAsDataUrl = (file: File, maxBytes: number): Promise<string> =>
+    new Promise((resolve, reject) => {
+      if (file.size > maxBytes) {
+        reject(new Error(`حجم الملف كبير جداً (الحد الأقصى ${Math.round(maxBytes / (1024 * 1024))}MB).`));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ''));
+      reader.onerror = () => reject(new Error('تعذر قراءة الملف.'));
+      reader.readAsDataURL(file);
+    });
+
+  const capture3DPhoto = () => {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) {
+      setCamStatus('ادخل البيت أو العالم المفتوح أولاً لالتقاط صورة بالكاميرا.');
+      return null;
+    }
+    try {
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      if (!dataUrl || dataUrl.length < 200) {
+        setCamStatus('تعذر التقاط الصورة من الشاشة الحالية.');
+        return null;
+      }
+      const photo = {
+        id: `cam_${Date.now()}`,
+        dataUrl,
+        locationLabel,
+        createdAt: new Date().toISOString(),
+      };
+      onUpdatePhoneState((ps) => ({
+        ...ps,
+        capturedPhotos: [photo, ...(ps.capturedPhotos ?? [])].slice(0, 15),
+      }));
+      soundFX.playChime();
+      setCamStatus(`📸 تم التقاط صورة (${locationLabel}) وحفظها في الاستوديو!`);
+      return photo;
+    } catch {
+      setCamStatus('تعذر التصوير في هذا المشهد.');
+      return null;
+    }
+  };
+
   useEffect(() => {
     if (route !== 'suggestions') return;
     void loadSuggestions(false);
@@ -553,6 +682,8 @@ export default function PhoneModal({
         return <Phone className={size} />;
       case 'whatsapp':
         return <MessageCircle className={size} />;
+      case 'camera':
+        return <Camera className={size} />;
       case 'bank':
         return <Landmark className={size} />;
       case 'instagram':
@@ -1685,13 +1816,13 @@ export default function PhoneModal({
 
             return (
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/50 border border-white/10">
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/50 border border-white/10">
                   <button
                     type="button"
                     onClick={() => {
                       setWaTab('friends');
                     }}
-                    className={`py-1.5 rounded-lg text-xs font-bold ${
+                    className={`py-1.5 rounded-lg text-[11px] font-bold ${
                       waTab === 'friends' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -1700,17 +1831,278 @@ export default function PhoneModal({
                   <button
                     type="button"
                     onClick={() => {
+                      setWaTab('groups');
+                    }}
+                    className={`py-1.5 rounded-lg text-[11px] font-bold ${
+                      waTab === 'groups' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    القروبات ({waGroups.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setWaTab('agent');
                     }}
-                    className={`py-1.5 rounded-lg text-xs font-bold ${
+                    className={`py-1.5 rounded-lg text-[11px] font-bold ${
                       waTab === 'agent' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
                     }`}
                   >
-                    الوكيل والعروض ({career.offers.length})
+                    الوكيل ({career.offers.length})
                   </button>
                 </div>
 
-                {waTab === 'friends' ? (
+                {waTab === 'groups' ? (() => {
+                  const activeGroup = waGroups.find((g) => g.id === activeGroupId) ?? null;
+                  if (activeGroup) {
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="p-2.5 rounded-xl bg-black/55 border border-emerald-500/35 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveGroupId(null)}
+                            className="text-xs text-slate-300 font-bold"
+                          >
+                            ← رجوع
+                          </button>
+                          <div className="text-center min-w-0">
+                            <div className="text-xs font-extrabold text-white truncate">{activeGroup.name}</div>
+                            <div className="text-[10px] text-emerald-300 truncate">
+                              {activeGroup.members.map((m) => m.name).join(' · ')}
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-emerald-600/25 text-emerald-300 text-[10px] font-bold">
+                            {activeGroup.members.length} أعضاء
+                          </span>
+                        </div>
+
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={addMemberPhone}
+                            onChange={(e) => setAddMemberPhone(e.target.value)}
+                            placeholder="أضف عضو برقم جواله (مثال: 050-...)"
+                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-black/60 border border-slate-700 text-[11px] text-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!addMemberPhone.trim()) return;
+                              try {
+                                const updated = await addWhatsAppGroupMemberApi(
+                                  token,
+                                  activeGroup.id,
+                                  addMemberPhone.trim()
+                                );
+                                setWaGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+                                setAddMemberPhone('');
+                                setWaGroupStatus('تمت إضافة العضو إلى القروب!');
+                              } catch (err) {
+                                setWaGroupStatus(err instanceof Error ? err.message : 'تعذر إضافة العضو.');
+                              }
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-bold shrink-0"
+                          >
+                            + إضافة
+                          </button>
+                        </div>
+
+                        {waGroupStatus && (
+                          <div className="text-[10px] text-amber-300 px-1">{waGroupStatus}</div>
+                        )}
+
+                        <div className="max-h-56 overflow-y-auto space-y-1.5 p-2.5 rounded-2xl bg-black/55 border border-white/10">
+                          {activeGroup.messages.map((gm) => {
+                            const isMe = gm.senderName === career.profile.fullName;
+                            return (
+                              <div
+                                key={gm.id}
+                                className={`p-2 rounded-xl text-xs max-w-[88%] ${
+                                  gm.senderAccountId === 'system'
+                                    ? 'bg-white/5 text-slate-400 text-[10px] mx-auto text-center'
+                                    : isMe
+                                      ? 'bg-emerald-700/45 border border-emerald-500/40 text-white mr-auto text-right'
+                                      : 'bg-slate-800/90 border border-white/10 text-slate-100 ml-auto text-right'
+                                }`}
+                              >
+                                {gm.senderAccountId !== 'system' && (
+                                  <div className="text-[9px] font-bold text-emerald-300 mb-0.5">{gm.senderName}</div>
+                                )}
+                                <div>{gm.text}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <form
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (!groupMsgDraft.trim()) return;
+                            try {
+                              const updated = await sendWhatsAppGroupMessageApi(
+                                token,
+                                activeGroup.id,
+                                groupMsgDraft.trim()
+                              );
+                              setWaGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+                              setGroupMsgDraft('');
+                              soundFX.playChime();
+                            } catch {
+                              // ignore
+                            }
+                          }}
+                          className="flex gap-1.5"
+                        >
+                          <input
+                            type="text"
+                            value={groupMsgDraft}
+                            onChange={(e) => setGroupMsgDraft(e.target.value)}
+                            placeholder={`رسالة في ${activeGroup.name}...`}
+                            className="flex-1 px-3 py-2 rounded-xl bg-black/60 border border-slate-700 text-xs text-white"
+                          />
+                          <button
+                            type="submit"
+                            className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                          >
+                            إرسال
+                          </button>
+                        </form>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setCreatingGroupOpen((v) => !v)}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold"
+                      >
+                        {creatingGroupOpen ? 'إغلاق نموذج القروب' : '+ إنشاء قروب واتساب جديد'}
+                      </button>
+
+                      {creatingGroupOpen && (
+                        <div className="p-3 rounded-2xl bg-black/60 border border-emerald-500/40 space-y-2.5">
+                          <input
+                            type="text"
+                            value={newGroupName}
+                            onChange={(e) => setNewGroupName(e.target.value)}
+                            placeholder="اسم القروب (مثال: شلة الأساطير)"
+                            className="w-full px-3 py-2 rounded-xl bg-[#0d1522] border border-slate-700 text-xs text-white"
+                          />
+                          {friendThreads.length > 0 && (
+                            <div className="space-y-1">
+                              <div className="text-[10px] text-slate-400">اختر أصدقاء لإضافتهم:</div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {friendThreads.map((f) => {
+                                  const selected = newGroupPhones.includes(f.phoneNumber);
+                                  return (
+                                    <button
+                                      key={f.id}
+                                      type="button"
+                                      onClick={() =>
+                                        setNewGroupPhones((prev) =>
+                                          selected
+                                            ? prev.filter((p) => p !== f.phoneNumber)
+                                            : [...prev, f.phoneNumber]
+                                        )
+                                      }
+                                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                                        selected
+                                          ? 'bg-emerald-600 border-emerald-400 text-white'
+                                          : 'bg-black/40 border-slate-700 text-slate-300'
+                                      }`}
+                                    >
+                                      {selected ? '✓ ' : '+ '}
+                                      {f.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={newGroupExtraPhone}
+                              onChange={(e) => setNewGroupExtraPhone(e.target.value)}
+                              placeholder="أو أضف رقم لاعب آخر..."
+                              className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0d1522] border border-slate-700 text-[11px] text-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const p = newGroupExtraPhone.trim();
+                                if (p && !newGroupPhones.includes(p)) {
+                                  setNewGroupPhones((prev) => [...prev, p]);
+                                  setNewGroupExtraPhone('');
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-bold"
+                            >
+                              ضم
+                            </button>
+                          </div>
+                          {waGroupStatus && (
+                            <div className="text-[10px] text-amber-300">{waGroupStatus}</div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!newGroupName.trim()) {
+                                setWaGroupStatus('اكتب اسم القروب أولاً.');
+                                return;
+                              }
+                              try {
+                                const created = await createWhatsAppGroupApi(token, {
+                                  name: newGroupName.trim(),
+                                  memberPhoneNumbers: newGroupPhones,
+                                });
+                                setWaGroups((prev) => [created, ...prev]);
+                                setNewGroupName('');
+                                setNewGroupPhones([]);
+                                setCreatingGroupOpen(false);
+                                setActiveGroupId(created.id);
+                                setWaGroupStatus(null);
+                                soundFX.playChime();
+                              } catch (err) {
+                                setWaGroupStatus(err instanceof Error ? err.message : 'تعذر إنشاء القروب.');
+                              }
+                            }}
+                            className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold"
+                          >
+                            تأكيد وإنشاء القروب ({newGroupPhones.length + 1} أعضاء)
+                          </button>
+                        </div>
+                      )}
+
+                      {waGroups.length === 0 ? (
+                        <div className="p-4 rounded-2xl bg-black/50 border border-white/10 text-center text-xs text-slate-400">
+                          لا توجد قروبات بعد. أنشئ قروباً وأضف أكثر من لاعب للدردشة الجماعية!
+                        </div>
+                      ) : (
+                        waGroups.map((g) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => setActiveGroupId(g.id)}
+                            className="w-full p-3 rounded-2xl bg-black/55 border border-white/10 hover:border-emerald-500/45 text-right flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold text-white truncate">👥 {g.name}</div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                {g.members.map((m) => m.name).join(' · ')}
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded bg-emerald-600/20 text-emerald-300 text-[10px] font-bold shrink-0">
+                              فتح
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  );
+                })() : waTab === 'friends' ? (
                   activePeer ? (
                     <div className="space-y-2.5">
                       <div className="p-2.5 rounded-xl bg-black/55 border border-emerald-500/35 flex items-center justify-between gap-2">
@@ -2000,6 +2392,81 @@ export default function PhoneModal({
             );
           })()}
 
+          {/* CAMERA APP (HOUSE & OPEN WORLD 3D CAPTURE) */}
+          {!callSession && route === 'camera' && (
+            <div className="space-y-3">
+              <div className="p-4 rounded-2xl bg-gradient-to-b from-slate-900 to-black border border-white/15 text-center space-y-2.5">
+                <div className="text-xs text-slate-300">
+                  الموقع الحالي: <strong className="text-emerald-300">{locationLabel}</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={capture3DPhoto}
+                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg"
+                >
+                  <Camera className="w-5 h-5" />
+                  التقط صورة الآن
+                </button>
+                {camStatus && (
+                  <div className="text-[11px] font-bold text-amber-300">{camStatus}</div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-extrabold text-white">
+                  استوديو الصور ({(phoneState.capturedPhotos ?? []).length})
+                </div>
+                {(phoneState.capturedPhotos ?? []).length === 0 ? (
+                  <div className="p-4 rounded-2xl bg-black/50 border border-white/10 text-center text-xs text-slate-400">
+                    لا توجد صور ملتقطة بعد. افتح الكاميرا وأنت داخل البيت أو العالم المفتوح واضغط «التقط صورة الآن»!
+                  </div>
+                ) : (
+                  (phoneState.capturedPhotos ?? []).map((ph) => (
+                    <div
+                      key={ph.id}
+                      className="rounded-2xl bg-black/60 border border-white/10 overflow-hidden space-y-2 p-2.5"
+                    >
+                      <img
+                        src={ph.dataUrl}
+                        alt={ph.locationLabel}
+                        className="w-full rounded-xl max-h-52 object-cover border border-white/10"
+                      />
+                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                        <span>{ph.locationLabel}</span>
+                        <span>{new Date(ph.createdAt).toLocaleTimeString('ar-SA')}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIgMediaData(ph.dataUrl);
+                            setIgMediaType('image');
+                            setIgNavTab('create');
+                            setRoute('instagram');
+                          }}
+                          className="py-1.5 rounded-lg bg-rose-600 text-white text-[10px] font-bold"
+                        >
+                          📸 نشر في إنستقرام
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setYtUploadThumbData(ph.dataUrl);
+                            setYtTab('you');
+                            setRoute('youtube');
+                          }}
+                          className="py-1.5 rounded-lg bg-red-600 text-white text-[10px] font-bold"
+                        >
+                          ▶️ نشر في يوتيوب
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
           {/* 5. INSTAGRAM (AUTHENTIC MOBILE UI) */}
           {!callSession && route === 'instagram' && (
             <div className="flex flex-col -mx-1 bg-black rounded-2xl border border-white/10 overflow-hidden">
@@ -2095,6 +2562,65 @@ export default function PhoneModal({
                         </div>
                       </div>
                     )}
+
+                    {/* In-Game Uploaded Instagram Photos & Videos (Shared Across Players) */}
+                    {inGameIgPosts.map((post) => {
+                      const liked = Boolean(phoneState.instagramLikes?.[post.id]);
+                      const saved = Boolean(igSavedPosts[post.id]);
+                      return (
+                        <div key={post.id} className="rounded-xl bg-[#0a0a0a] border border-white/10 overflow-hidden">
+                          <div className="px-3 py-2 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-pink-500 to-amber-500 flex items-center justify-center text-xs font-bold text-white">
+                                {post.authorName.slice(0, 1)}
+                              </div>
+                              <div>
+                                <div className="text-[11px] font-extrabold text-white">{post.authorName}</div>
+                                <div className="text-[9px] text-slate-400 font-mono-num">{post.handle}</div>
+                              </div>
+                            </div>
+                            <span className="text-[9px] text-pink-300">منشور لاعب</span>
+                          </div>
+                          {post.mediaType === 'video' ? (
+                            <video src={post.mediaUrl} controls playsInline preload="metadata" className="w-full max-h-64 bg-black" />
+                          ) : (
+                            <img src={post.mediaUrl} alt={post.caption} className="w-full max-h-64 object-cover bg-black" />
+                          )}
+                          <div className="px-3 py-2 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    soundFX.playClick();
+                                    onUpdatePhoneState((ps) => ({
+                                      ...ps,
+                                      instagramLikes: { ...(ps.instagramLikes ?? {}), [post.id]: !liked },
+                                    }));
+                                  }}
+                                  className="flex items-center gap-1 text-xs text-slate-200"
+                                >
+                                  <Heart className={`w-4 h-4 ${liked ? 'fill-rose-500 text-rose-500' : ''}`} />
+                                </button>
+                                <Send className="w-4 h-4 text-slate-200" />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setIgSavedPosts((prev) => ({ ...prev, [post.id]: !saved }))}
+                              >
+                                <Bookmark className={`w-4 h-4 ${saved ? 'fill-white text-white' : 'text-slate-200'}`} />
+                              </button>
+                            </div>
+                            {post.caption && (
+                              <div className="text-[11px] text-white">
+                                <strong className="ml-1">{post.handle}</strong>
+                                {post.caption}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
 
                     {/* Video Reels Posts inside Home Feed (like real IG Feed) */}
                     {GHANIM_VIDEOS.slice(0, 3).map((reel) => {
@@ -2322,10 +2848,110 @@ export default function PhoneModal({
 
                 {igNavTab === 'create' && (
                   <div className="space-y-3">
+                    {/* Upload Real Photo / Video or Camera Shot to In-Game Instagram */}
+                    <div className="p-3 rounded-2xl bg-[#111] border border-pink-500/35 space-y-2.5">
+                      <div className="text-xs font-extrabold text-pink-300 flex items-center gap-1.5">
+                        <Camera className="w-4 h-4" />
+                        رفع صورة أو فيديو على إنستقرام اللعبة
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <label className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold cursor-pointer">
+                          📁 اختيار من الجهاز
+                          <input
+                            type="file"
+                            accept="image/*,video/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              try {
+                                const dataUrl = await readFileAsDataUrl(f, 8 * 1024 * 1024);
+                                setIgMediaData(dataUrl);
+                                setIgMediaType(f.type.startsWith('video/') ? 'video' : 'image');
+                                setIgUploadStatus(null);
+                              } catch (err) {
+                                setIgUploadStatus(err instanceof Error ? err.message : 'تعذر قراءة الملف.');
+                              }
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ph = capture3DPhoto();
+                            if (ph) {
+                              setIgMediaData(ph.dataUrl);
+                              setIgMediaType('image');
+                              setIgUploadStatus(null);
+                            } else {
+                              setIgUploadStatus('ادخل البيت أو العالم المفتوح لالتقاط صورة بالكاميرا.');
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600/30 border border-emerald-400/50 text-emerald-200 text-[10px] font-bold"
+                        >
+                          📸 تصوير بالكاميرا الآن
+                        </button>
+                      </div>
+                      {igMediaData && (
+                        <div className="rounded-xl overflow-hidden border border-white/15 bg-black">
+                          {igMediaType === 'video' ? (
+                            <video src={igMediaData} controls className="w-full max-h-40 bg-black" />
+                          ) : (
+                            <img src={igMediaData} alt="preview" className="w-full max-h-40 object-cover" />
+                          )}
+                        </div>
+                      )}
+                      {igUploadStatus && (
+                        <div className="text-[10px] text-amber-300">{igUploadStatus}</div>
+                      )}
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={igDraft}
+                          onChange={(e) => setIgDraft(e.target.value)}
+                          placeholder="اكتب وصف الصورة أو الفيديو..."
+                          className="flex-1 px-2.5 py-2 rounded-xl bg-black/60 border border-slate-700 text-xs text-white focus:outline-none focus:border-pink-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={igUploading}
+                          onClick={async () => {
+                            if (igMediaData) {
+                              setIgUploading(true);
+                              try {
+                                const post = await uploadInGameInstagramPostApi(token, {
+                                  caption: igDraft.trim(),
+                                  mediaType: igMediaType,
+                                  mediaUrl: igMediaData,
+                                });
+                                setInGameIgPosts((prev) => [post, ...prev]);
+                                setIgDraft('');
+                                setIgMediaData(null);
+                                setIgUploadStatus(null);
+                                setIgNavTab('home');
+                                soundFX.playChime();
+                              } catch (err) {
+                                setIgUploadStatus(err instanceof Error ? err.message : 'تعذر النشر.');
+                              } finally {
+                                setIgUploading(false);
+                              }
+                            } else if (igDraft.trim()) {
+                              onPostSocial(igDraft.trim(), igTag);
+                              setIgDraft('');
+                              setIgNavTab('home');
+                            }
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 text-white text-xs font-extrabold disabled:opacity-50"
+                        >
+                          {igUploading ? '...' : 'نشر'}
+                        </button>
+                      </div>
+                    </div>
+
                     <div className="p-3 rounded-2xl bg-[#111] border border-white/10 space-y-2.5">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-white">
                         <Camera className="w-4 h-4 text-rose-400" />
-                        منشور جديد على حسابك
+                        نشر حالة نصية سريعة
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {(
@@ -2733,6 +3359,43 @@ export default function PhoneModal({
               )}
 
               {activeVideoId && (() => {
+                const inGameVid = inGameYtVideos.find((v) => v.id === activeVideoId);
+                if (inGameVid) {
+                  return (
+                    <div className="p-2.5 bg-black border-b border-white/15 space-y-2">
+                      {inGameVid.videoUrl ? (
+                        <video
+                          src={inGameVid.videoUrl}
+                          controls
+                          autoPlay
+                          playsInline
+                          className="w-full rounded-xl max-h-56 bg-black"
+                        />
+                      ) : inGameVid.thumbnailUrl ? (
+                        <img
+                          src={inGameVid.thumbnailUrl}
+                          alt={inGameVid.title}
+                          className="w-full rounded-xl max-h-56 object-cover"
+                        />
+                      ) : null}
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-extrabold text-white">{inGameVid.title}</div>
+                          <div className="text-[10px] text-slate-400">
+                            {inGameVid.channelName} ({inGameVid.channelHandle})
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveVideoId(null)}
+                          className="px-2.5 py-1 rounded-lg bg-[#272727] text-[10px] text-slate-200 font-bold shrink-0"
+                        >
+                          إغلاق
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
                 const vid = youtubeVideos.find((v) => v.id === activeVideoId);
                 if (!vid) return null;
                 return (
@@ -2773,6 +3436,55 @@ export default function PhoneModal({
               <div className="p-2.5 space-y-3 max-h-[54vh] overflow-y-auto">
                 {ytTab === 'home' && (
                   <>
+                    {/* In-Game Player Channels & Uploaded Videos (In-Game ONLY) */}
+                    {inGameYtVideos
+                      .filter((v) =>
+                        !qLower
+                          ? true
+                          : `${v.title} ${v.channelName} ${v.description}`.toLowerCase().includes(qLower)
+                      )
+                      .map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => {
+                            setYtEmbedVideoId(null);
+                            setActiveVideoId(v.id);
+                            soundFX.playChime();
+                          }}
+                          className="w-full text-right space-y-2 group"
+                        >
+                          <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black border border-white/10">
+                            {v.thumbnailUrl ? (
+                              <img src={v.thumbnailUrl} alt={v.title} className="w-full h-full object-cover" />
+                            ) : v.videoUrl ? (
+                              <video src={v.videoUrl} preload="metadata" muted playsInline className="w-full h-full object-cover" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center bg-slate-900">
+                                <Play className="w-10 h-10 text-red-500" />
+                              </div>
+                            )}
+                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/85 text-white text-[10px] font-mono-num">
+                              {v.duration}
+                            </span>
+                            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-emerald-600/90 text-white text-[9px] font-bold">
+                              قناة لاعب
+                            </span>
+                          </div>
+                          <div className="flex items-start gap-2.5 px-0.5">
+                            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-500 to-sky-500 flex items-center justify-center text-xs font-extrabold text-white shrink-0">
+                              {v.channelName.slice(0, 1)}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-white line-clamp-2 leading-snug">{v.title}</div>
+                              <div className="text-[10px] text-slate-400 mt-0.5">
+                                {v.channelName} ({v.channelHandle}) · {v.views} مشاهدة
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+
                     {/* Local & Ghanim Videos with Real Video Preview Thumbnails */}
                     {matchedLocalVideos.map((v) => {
                       const watched = (phoneState.watchedVideoIds ?? []).includes(v.id);
@@ -2980,16 +3692,162 @@ export default function PhoneModal({
                 {ytTab === 'you' && (
                   <div className="space-y-3">
                     <div className="p-3 rounded-2xl bg-[#181818] border border-white/10 flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-full bg-red-600 text-white text-lg font-extrabold flex items-center justify-center">
+                      <div className="w-12 h-12 rounded-full bg-red-600 text-white text-lg font-extrabold flex items-center justify-center shrink-0">
                         {career.profile.fullName.slice(0, 1)}
                       </div>
-                      <div>
-                        <div className="text-sm font-extrabold text-white">{career.profile.fullName}</div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-white truncate">{career.profile.fullName}</div>
                         <div className="text-[11px] text-slate-400">
-                          السجل: {(phoneState.watchedVideoIds ?? []).length} فيديو مشاهد
+                          السجل: {(phoneState.watchedVideoIds ?? []).length} فيديو مشاهد · قنوات اللعبة: {inGameChannels.length}
                         </div>
                       </div>
                     </div>
+
+                    {/* Open / Edit In-Game YouTube Channel */}
+                    <div className="p-3 rounded-2xl bg-[#181818] border border-red-500/35 space-y-2">
+                      <div className="text-xs font-extrabold text-red-400">📺 قناتي في يوتيوب اللعبة (داخل اللعبة فقط)</div>
+                      <input
+                        type="text"
+                        value={myYtChName}
+                        onChange={(e) => setMyYtChName(e.target.value)}
+                        placeholder={`اسم القناة (مثلاً: قناة ${career.profile.fullName})`}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white"
+                      />
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <input
+                          type="text"
+                          value={myYtChHandle}
+                          onChange={(e) => setMyYtChHandle(e.target.value)}
+                          placeholder="@المعرف"
+                          className="px-2.5 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white"
+                        />
+                        <input
+                          type="text"
+                          value={myYtChDesc}
+                          onChange={(e) => setMyYtChDesc(e.target.value)}
+                          placeholder="وصف القناة"
+                          className="px-2.5 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const ch = await saveYouTubeChannelApi(token, {
+                              name: myYtChName.trim() || career.profile.fullName,
+                              handle: myYtChHandle.trim(),
+                              description: myYtChDesc.trim(),
+                            });
+                            setInGameChannels((prev) => [ch, ...prev.filter((c) => c.accountId !== ch.accountId)]);
+                            setYtUploadStatus(`✅ تم حفظ/فتح قناة "${ch.name}" (${ch.handle}) داخل اللعبة!`);
+                          } catch (err) {
+                            setYtUploadStatus(err instanceof Error ? err.message : 'تعذر فتح القناة.');
+                          }
+                        }}
+                        className="w-full py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold"
+                      >
+                        فتح / تحديث القناة
+                      </button>
+                    </div>
+
+                    {/* Upload Video to In-Game YouTube ONLY */}
+                    <div className="p-3 rounded-2xl bg-[#181818] border border-white/15 space-y-2">
+                      <div className="text-xs font-extrabold text-white">⬆️ نشر فيديو جديد في يوتيوب اللعبة</div>
+                      <input
+                        type="text"
+                        value={ytUploadTitle}
+                        onChange={(e) => setYtUploadTitle(e.target.value)}
+                        placeholder="عنوان الفيديو..."
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        value={ytUploadDesc}
+                        onChange={(e) => setYtUploadDesc(e.target.value)}
+                        placeholder="وصف الفيديو (اختياري)..."
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-black border border-white/15 text-xs text-white"
+                      />
+                      <div className="flex flex-wrap gap-1.5">
+                        <label className="px-2.5 py-1.5 rounded-lg bg-white/10 text-white text-[10px] font-bold cursor-pointer">
+                          🎬 اختر فيديو من جهازك
+                          <input
+                            type="file"
+                            accept="video/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              try {
+                                const dataUrl = await readFileAsDataUrl(f, 10 * 1024 * 1024);
+                                setYtUploadVideoData(dataUrl);
+                                setYtUploadStatus(`تم تجهيز الفيديو: ${f.name}`);
+                              } catch (err) {
+                                setYtUploadStatus(err instanceof Error ? err.message : 'حجم الفيديو كبير.');
+                              }
+                            }}
+                          />
+                        </label>
+                        <label className="px-2.5 py-1.5 rounded-lg bg-white/10 text-white text-[10px] font-bold cursor-pointer">
+                          🖼️ صورة مصغرة
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              try {
+                                const dataUrl = await readFileAsDataUrl(f, 4 * 1024 * 1024);
+                                setYtUploadThumbData(dataUrl);
+                              } catch (err) {
+                                setYtUploadStatus(err instanceof Error ? err.message : 'تعذر قراءة الصورة.');
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      {ytUploadThumbData && (
+                        <img src={ytUploadThumbData} alt="thumb" className="w-full h-24 object-cover rounded-lg border border-white/15" />
+                      )}
+                      {ytUploadStatus && (
+                        <div className="text-[10px] text-amber-300">{ytUploadStatus}</div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={ytUploading}
+                        onClick={async () => {
+                          if (!ytUploadTitle.trim()) {
+                            setYtUploadStatus('اكتب عنوان الفيديو أولاً.');
+                            return;
+                          }
+                          setYtUploading(true);
+                          try {
+                            const res = await uploadInGameYouTubeVideoApi(token, {
+                              title: ytUploadTitle.trim(),
+                              description: ytUploadDesc.trim(),
+                              videoUrl: ytUploadVideoData,
+                              thumbnailUrl: ytUploadThumbData,
+                            });
+                            setInGameYtVideos((prev) => [res.video, ...prev]);
+                            setYtUploadTitle('');
+                            setYtUploadDesc('');
+                            setYtUploadVideoData(undefined);
+                            setYtUploadThumbData(undefined);
+                            setYtUploadStatus('✅ تم نشر الفيديو في يوتيوب اللعبة فقط!');
+                            setYtTab('home');
+                            soundFX.playChime();
+                          } catch (err) {
+                            setYtUploadStatus(err instanceof Error ? err.message : 'تعذر نشر الفيديو.');
+                          } finally {
+                            setYtUploading(false);
+                          }
+                        }}
+                        className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-50"
+                      >
+                        {ytUploading ? 'جاري النشر...' : 'نشر في يوتيوب اللعبة'}
+                      </button>
+                    </div>
+
                     <div className="text-xs font-bold text-slate-300">سجل المشاهدة</div>
                     {youtubeVideos
                       .filter((v) => (phoneState.watchedVideoIds ?? []).includes(v.id))
