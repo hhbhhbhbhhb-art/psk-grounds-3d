@@ -174,6 +174,198 @@ export const CLUBS: Club[] = [
     takenNumbers: [1, 4, 8, 9, 11, 66],
   },
   {
+    id: 'juventus',
+    name: 'يوفنتوس',
+    shortName: 'JUV',
+    leagueId: 'seriea',
+    leagueName: 'الدوري الإيطالي',
+    country: 'إيطاليا',
+    tier: 1,
+    prestige: 91,
+    ovr: 85,
+    primaryColor: '#111827',
+    secondaryColor: '#f8fafc',
+    stadiumName: 'أليانز ستاديوم',
+    stadiumCapacity: 41507,
+    takenNumbers: [1, 7, 9, 10],
+  },
+  {
+    id: 'ac_milan',
+    name: 'إي سي ميلان',
+    shortName: 'ACM',
+    leagueId: 'seriea',
+    leagueName: 'الدوري الإيطالي',
+    country: 'إيطاليا',
+    tier: 1,
+    prestige: 92,
+    ovr: 85,
+    primaryColor: '#dc2626',
+    secondaryColor: '#111827',
+    stadiumName: 'سان سيرو',
+    stadiumCapacity: 75817,
+    takenNumbers: [1, 10, 11, 19],
+  },
+  {
+    id: 'atletico_madrid',
+    name: 'أتلتيكو مدريد',
+    shortName: 'ATM',
+    leagueId: 'laliga',
+    leagueName: 'الدوري الإسباني',
+    country: 'إسبانيا',
+    tier: 1,
+    prestige: 90,
+    ovr: 85,
+    primaryColor: '#dc2626',
+    secondaryColor: '#ffffff',
+    stadiumName: 'سيفيتاس ميتروبوليتانو',
+    stadiumCapacity: 70460,
+    takenNumbers: [1, 7, 8, 19],
+  },
+  {
+    id: 'man_utd',
+    name: 'مانشستر يونايتد',
+    shortName: 'MUN',
+    leagueId: 'epl',
+    leagueName: 'الدوري الإنجليزي',
+    country: 'إنجلترا',
+    tier: 1,
+    prestige: 93,
+    ovr: 84,
+    primaryColor: '#b91c1c',
+    secondaryColor: '#111827',
+    stadiumName: 'أولد ترافورد',
+    stadiumCapacity: 74310,
+    takenNumbers: [1, 7, 8, 10, 18],
+  },
+  {
+    id: 'chelsea',
+    name: 'تشيلسي',
+    shortName: 'CHE',
+    leagueId: 'epl',
+    leagueName: 'الدوري الإنجليزي',
+    country: 'إنجلترا',
+    tier: 1,
+    prestige: 90,
+    ovr: 84,
+    primaryColor: '#1d4ed8',
+    secondaryColor: '#ffffff',
+    stadiumName: 'ستامفورد بريدج',
+    stadiumCapacity: 40343,
+    takenNumbers: [1, 8, 10, 20],
+  },
+  {
+    id: 'leverkusen',
+    name: 'باير ليفركوزن',
+    shortName: 'B04',
+    leagueId: 'bundesliga',
+    leagueName: 'الدوري الألماني',
+    country: 'ألمانيا',
+    tier: 1,
+    prestige: 88,
+    ovr: 85,
+    primaryColor: '#dc2626',
+    secondaryColor: '#0f172a',
+    stadiumName: 'باي أرينا',
+    stadiumCapacity: 30210,
+    takenNumbers: [1, 10, 14, 20],
+  },
+  {
+    id: 'al_ahli_sa',
+    name: 'الأهلي السعودي',
+    shortName: 'AHL',
+    leagueId: 'spl',
+    leagueName: 'دوري روشن السعودي',
+    country: 'السعودية',
+    tier: 1,
+    prestige: 88,
+    ovr: 83,
+    primaryColor: '#15803d',
+    secondaryColor: '#ffffff',
+    stadiumName: 'ملعب الجوهرة المشعة',
+    stadiumCapacity: 62345,
+    takenNumbers: [1, 7, 9, 10, 79],
+  },
+  {
+    id: 'al_ahly_eg',
+    name: 'الأهلي المصري',
+    shortName: 'ASC',
+    leagueId: 'caf',
+    leagueName: 'دوري أبطال أفريقيا',
+    country: 'مصر',
+    tier: 2,
+    prestige: 89,
+    ovr: 81,
+    primaryColor: '#dc2626',
+    secondaryColor: '#ffffff',
+    stadiumName: 'ستاد القاهرة الدولي',
+    stadiumCapacity: 75000,
+    takenNumbers: [1, 10, 19, 22],
+  },
+  {
+    id: 'inter_miami',
+    name: 'إنتر ميامي',
+    shortName: 'MIA',
+    leagueId: 'mls',
+    leagueName: 'الدوري الأمريكي',
+    country: 'أمريكا',
+    tier: 2,
+    prestige: 85,
+    ovr: 80,
+    primaryColor: '#ec4899',
+    secondaryColor: '#111827',
+    stadiumName: 'تشيس ستاديوم',
+    stadiumCapacity: 21550,
+    takenNumbers: [1, 5, 9, 10, 18],
+  },
+  {
+    id: 'flamengo',
+    name: 'فلامنغو',
+    shortName: 'FLA',
+    leagueId: 'brasileirao',
+    leagueName: 'الدوري البرازيلي',
+    country: 'البرازيل',
+    tier: 2,
+    prestige: 88,
+    ovr: 82,
+    primaryColor: '#dc2626',
+    secondaryColor: '#09090b',
+    stadiumName: 'ماراكانا',
+    stadiumCapacity: 78838,
+    takenNumbers: [1, 9, 10, 14],
+  },
+  {
+    id: 'boca_juniors',
+    name: 'بوكا جونيورز',
+    shortName: 'BOC',
+    leagueId: 'argentina',
+    leagueName: 'الدوري الأرجنتيني',
+    country: 'الأرجنتين',
+    tier: 2,
+    prestige: 89,
+    ovr: 81,
+    primaryColor: '#1e3a8a',
+    secondaryColor: '#facc15',
+    stadiumName: 'لا بومبونيرا',
+    stadiumCapacity: 54000,
+    takenNumbers: [1, 9, 10],
+  },
+  {
+    id: 'galatasaray',
+    name: 'غلطة سراي',
+    shortName: 'GAL',
+    leagueId: 'superlig',
+    leagueName: 'الدوري التركي',
+    country: 'تركيا',
+    tier: 2,
+    prestige: 86,
+    ovr: 82,
+    primaryColor: '#b91c1c',
+    secondaryColor: '#eab308',
+    stadiumName: 'رامس بارك',
+    stadiumCapacity: 52280,
+    takenNumbers: [1, 9, 10, 45],
+  },
+  {
     id: 'barcelona',
     name: 'برشلونة',
     shortName: 'BAR',
@@ -624,6 +816,21 @@ export const INITIAL_PROPERTIES: PropertyItem[] = [
     description: 'شقة مريحة قريبة من ملاعب التدريب لبداية مسيرتك الاحترافية.',
   },
   {
+    id: 'prop_apt_rent',
+    name: 'شقة برج النخيل الفاخرة',
+    kind: 'ready_house',
+    tier: 2,
+    price: 165000,
+    buildType: 'small_house',
+    weeklyIncome: 6500,
+    trainingBonus: 2,
+    prestigeBonus: 5,
+    owned: false,
+    rentedOut: false,
+    monthlyRent: 6500,
+    description: 'شقة حديثة يمكنك السكن فيها أو تأجيرها بعائد أسبوعي ثابت.',
+  },
+  {
     id: 'prop_villa',
     name: 'فيلا النخبة الحديثة',
     kind: 'ready_house',
@@ -772,6 +979,89 @@ export const LAND_BUILD_OPTIONS: {
     prestigeBonus: 10,
     description: 'ملعب خاص لتطوير مستواك واللعب مع أبنائك.',
   },
+  {
+    type: 'apartment_building',
+    label: 'عمارة شقق للإيجار',
+    cost: 420000,
+    weeklyIncome: 22500,
+    trainingBonus: 0,
+    prestigeBonus: 11,
+    description: 'عمارة سكنية متعددة الشقق تدر إيجاراً أسبوعياً ضخماً.',
+  },
+];
+
+export const ELECTRONICS_AND_FURNITURE_CATALOG: Array<{
+  id: string;
+  name: string;
+  category: 'console' | 'device' | 'tv' | 'furniture';
+  price: number;
+  desc: string;
+  color: string;
+}> = [
+  { id: 'ps5', name: 'بلايستيشن 5 (PS5)', category: 'console', price: 650, desc: 'تشغيل FC / FIFA بأعلى دقة', color: '#f8fafc' },
+  { id: 'ps4', name: 'بلايستيشن 4 (PS4)', category: 'console', price: 380, desc: 'جهاز سوني 4 للألعاب', color: '#1e293b' },
+  { id: 'ps3', name: 'بلايستيشن 3 (PS3)', category: 'console', price: 220, desc: 'جهاز سوني 3 الكلاسيكي', color: '#0f172a' },
+  { id: 'ps2', name: 'بلايستيشن 2 (PS2)', category: 'console', price: 140, desc: 'ذكريات سوني 2 الذهبية', color: '#1e1b4b' },
+  { id: 'ps1', name: 'بلايستيشن 1 (PS1)', category: 'console', price: 110, desc: 'جهاز سوني 1 الأصلي', color: '#94a3b8' },
+  { id: 'gaming_pc', name: 'بي سي احترافي (Gaming PC)', category: 'device', price: 2400, desc: 'لتنظيم أمورك التجارية واللعب', color: '#38bdf8' },
+  { id: 'laptop', name: 'لابتوب برو (Laptop)', category: 'device', price: 1500, desc: 'لابتوب متنقل لإدارة أعمالك', color: '#cbd5e1' },
+  { id: 'ipad', name: 'آيباد برو (iPad)', category: 'device', price: 950, desc: 'شاشة لمس للخطط والمتابعة', color: '#e2e8f0' },
+  { id: 'smartwatch', name: 'ساعة ذكية فاخرة', category: 'device', price: 520, desc: 'متابعة اللياقة والمنبهات', color: '#facc15' },
+  { id: 'extra_tv', name: 'شاشة تلفزيون 4K إضافية', category: 'tv', price: 1600, desc: 'تضعها في أي غرفة بالبيت', color: '#0ea5e9' },
+  { id: 'sofa_lux', name: 'كنب صالة فاخر', category: 'furniture', price: 2200, desc: 'أثاث مريح قابل للتحريك بالبيت', color: '#f59e0b' },
+  { id: 'gaming_desk', name: 'مكتب ألعاب مضيء RGB', category: 'furniture', price: 1100, desc: 'طاولة احترافية للـ PC والسوني', color: '#a855f7' },
+  { id: 'chandelier', name: 'ثريا ملكية فخمة', category: 'furniture', price: 3200, desc: 'تزيد فخامة القصر', color: '#fde047' },
+];
+
+export const BED_UPGRADES: Array<{
+  level: 1 | 2 | 3 | 4;
+  name: string;
+  price: number;
+  energyBonus: number;
+  wakeBonus: string;
+}> = [
+  { level: 1, name: 'سرير مفرد عادي', price: 0, energyBonus: 18, wakeBonus: 'نوم عادي' },
+  { level: 2, name: 'سرير مزدوج مريح', price: 2500, energyBonus: 26, wakeBonus: 'استيقاظ أنشط' },
+  { level: 3, name: 'سرير كينج فندقي', price: 8500, energyBonus: 36, wakeBonus: 'راحة عميقة واستيقاظ مبكر' },
+  { level: 4, name: 'سرير ملكي VIP ذكي', price: 22000, energyBonus: 50, wakeBonus: 'شحن كامل للطاقة بدون تأخير!' },
+];
+
+export const INVESTABLE_COMPANIES: Array<{
+  id: string;
+  name: string;
+  sector: string;
+  minInvest: number;
+  weeklyReturnRate: number;
+}> = [
+  { id: 'comp_sportech', name: 'شركة تقنية الرياضة الذكية', sector: 'تكنولوجيا', minInvest: 50000, weeklyReturnRate: 0.045 },
+  { id: 'comp_cafes', name: 'سلسلة كافيهات الأبطال', sector: 'أغذية ومشروبات', minInvest: 120000, weeklyReturnRate: 0.05 },
+  { id: 'comp_academy', name: 'مجموعة أكاديميات المواهب', sector: 'رياضة وتعليم', minInvest: 250000, weeklyReturnRate: 0.055 },
+  { id: 'comp_media', name: 'شركة البث والترفيه الرقمي', sector: 'إعلام', minInvest: 500000, weeklyReturnRate: 0.06 },
+];
+
+export const CLOTHING_CATALOG: Array<{
+  id: string;
+  name: string;
+  target: 'player' | 'spouse' | 'kids';
+  price: number;
+  color: string;
+}> = [
+  { id: 'cl_suit', name: 'بدلة رسمية فاخرة', target: 'player', price: 1800, color: '#1e293b' },
+  { id: 'cl_track', name: 'طقم رياضي احترافي', target: 'player', price: 650, color: '#10b981' },
+  { id: 'cl_spouse_dress', name: 'طقم أنيق للزوجة', target: 'spouse', price: 2200, color: '#ec4899' },
+  { id: 'cl_kids_kit', name: 'أطقم رياضية للأبناء', target: 'kids', price: 480, color: '#38bdf8' },
+];
+
+export const WEDDING_HALL_TIERS: Array<{
+  id: string;
+  label: string;
+  hallCost: number;
+  dinnerCost: number;
+  dowryCost: number;
+}> = [
+  { id: 'simple', label: 'قاعة عائلية أنيقة', hallCost: 8000, dinnerCost: 4000, dowryCost: 15000 },
+  { id: 'luxury', label: 'قاعة فنادق النخبة 5 نجوم', hallCost: 25000, dinnerCost: 12000, dowryCost: 35000 },
+  { id: 'royal', label: 'قصر الأفراح الملكي الأسطوري', hallCost: 65000, dinnerCost: 30000, dowryCost: 80000 },
 ];
 
 export const INITIAL_SPONSORS: SponsorDeal[] = [
