@@ -75,44 +75,44 @@ const SHOP_META: Record<
   dealership: {
     title: '🚗 معرض السيارات الفاخرة',
     accent: '#38bdf8',
-    wallColor: '#1e293b',
+    wallColor: '#f8fafc',
     floorColor: '#cbd5e1',
   },
   grocery: {
-    title: '🛒 بقالة الساحة',
-    accent: '#10b981',
-    wallColor: '#064e3b',
-    floorColor: '#ecfdf5',
+    title: '🛒 سوبرمارت الساحة',
+    accent: '#dc2626',
+    wallColor: '#f1f5f9',
+    floorColor: '#e2e8f0',
   },
   restaurant: {
     title: '🍽️ مطعم النخبة',
     accent: '#f59e0b',
-    wallColor: '#451a03',
+    wallColor: '#fb923c',
     floorColor: '#fef3c7',
   },
   market: {
     title: '🏬 المول التجاري',
-    accent: '#6366f1',
-    wallColor: '#1e1b4b',
+    accent: '#38bdf8',
+    wallColor: '#f8fafc',
     floorColor: '#eef2ff',
   },
   electronics_store: {
     title: '💻 متجر الأجهزة الإلكترونية',
     accent: '#38bdf8',
-    wallColor: '#0f172a',
+    wallColor: '#e2e8f0',
     floorColor: '#f1f5f9',
   },
   furniture_store: {
     title: '🛋️ معرض الأثاث والديكور والأسرة',
     accent: '#f59e0b',
-    wallColor: '#292524',
+    wallColor: '#d6d3d1',
     floorColor: '#fef3c7',
   },
   clothing_store: {
     title: '👔 متجر الأزياء والملابس الفاخرة',
-    accent: '#ec4899',
-    wallColor: '#1e1b4b',
-    floorColor: '#fdf2f8',
+    accent: '#f8fafc',
+    wallColor: '#334155',
+    floorColor: '#94a3b8',
   },
 };
 
@@ -309,11 +309,12 @@ export default function Shop3D({
 
     // 3D Product Showcase Pedestals Inside Each Store
     if (shopKind === 'dealership') {
-      [-4.2, 4.2].forEach((cx, ci) => {
-        const sc = createLuxuryCarModel(ci === 0 ? '#ef4444' : '#0ea5e9', 'spoiler');
-        sc.scale.setScalar(0.75);
-        sc.position.set(cx, 0.05, -0.5);
-        sc.rotation.y = ci === 0 ? 0.45 : -0.45;
+      [-4.6, -1.6, 1.6, 4.6].forEach((cx, ci) => {
+        const colors = ['#f8fafc', '#0ea5e9', '#ef4444', '#64748b'];
+        const sc = createLuxuryCarModel(colors[ci], ci % 2 === 0 ? 'spoiler' : 'none');
+        sc.scale.setScalar(0.68);
+        sc.position.set(cx, 0.05, ci < 2 ? -0.4 : 0.8);
+        sc.rotation.y = ci < 2 ? 0.35 : -0.35;
         scene.add(sc);
       });
     } else if (shopKind === 'electronics_store') {
@@ -331,12 +332,21 @@ export default function Shop3D({
         scene.add(ped, dev);
       });
     } else if (shopKind === 'clothing_store') {
-      ['#f8fafc', '#1e293b', '#10b981', '#ec4899'].forEach((col, ci) => {
+      // Sleek Central Display Islands & Illuminated Hanging Racks (matching Image 11)
+      [-2.4, 2.4].forEach((ix) => {
+        const island = new THREE.Mesh(
+          new THREE.BoxGeometry(2.4, 0.92, 1.3),
+          new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.35 })
+        );
+        island.position.set(ix, 0.46, 0.3);
+        scene.add(island);
+      });
+      ['#f8fafc', '#1e293b', '#38bdf8', '#94a3b8'].forEach((col, ci) => {
         const man = new THREE.Mesh(
           new THREE.CylinderGeometry(0.28, 0.34, 1.55, 12),
           new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })
         );
-        man.position.set(-4.5 + ci * 3, 0.85, -1.5);
+        man.position.set(-4.5 + ci * 3, 0.85, -1.6);
         scene.add(man);
       });
     } else if (shopKind === 'furniture_store') {

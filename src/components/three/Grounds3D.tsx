@@ -261,8 +261,8 @@ function buildExteriorHouseMesh(tier: number, accentHex: string): THREE.Group {
   g.add(path);
 
   const wallMat = new THREE.MeshStandardMaterial({
-    color: tier >= 4 ? '#fef3c7' : tier >= 3 ? '#f1f5f9' : '#e2e8f0',
-    roughness: 0.72,
+    color: tier >= 4 ? '#0f172a' : '#f8fafc',
+    roughness: tier >= 4 ? 0.35 : 0.7,
   });
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
   body.position.y = h / 2 + 0.06;
@@ -271,7 +271,7 @@ function buildExteriorHouseMesh(tier: number, accentHex: string): THREE.Group {
   g.add(body);
 
   const roofMat = new THREE.MeshStandardMaterial({
-    color: tier >= 3 ? '#0f172a' : accentHex,
+    color: tier >= 4 ? '#1e293b' : '#334155',
     roughness: 0.45,
     metalness: 0.25,
   });
@@ -280,19 +280,36 @@ function buildExteriorHouseMesh(tier: number, accentHex: string): THREE.Group {
   roof.castShadow = true;
   g.add(roof);
 
-  // Pitched Architectural Roof Crown & Decorative Gold Trim
-  const pitchedRoof = new THREE.Mesh(
-    new THREE.ConeGeometry(Math.max(w, d) * 0.62, 2.2, 4),
-    new THREE.MeshStandardMaterial({ color: tier >= 4 ? '#78350f' : '#334155', roughness: 0.55 })
-  );
-  pitchedRoof.position.y = h + 1.55;
-  pitchedRoof.rotation.y = Math.PI / 4;
-  pitchedRoof.castShadow = true;
-  g.add(pitchedRoof);
+  // Pitched Architectural Roof Crown (White Cottage Blue-Gray Shingle Roof / Modern Navy Mansion Balconies)
+  if (tier < 4) {
+    const pitchedRoof = new THREE.Mesh(
+      new THREE.ConeGeometry(Math.max(w, d) * 0.64, 2.5, 4),
+      new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.65 })
+    );
+    pitchedRoof.position.y = h + 1.65;
+    pitchedRoof.rotation.y = Math.PI / 4;
+    pitchedRoof.castShadow = true;
+    g.add(pitchedRoof);
+  } else {
+    // Modern Dark Navy & White Mansion with Glass Balconies (matches Image 15)
+    [-w * 0.32, w * 0.32].forEach((bx) => {
+      const balcFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.34, 0.14, 1.4),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3 })
+      );
+      balcFloor.position.set(bx, h * 0.55, -d / 2 - 0.68);
+      const balcGlass = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.34, 0.72, 0.08),
+        new THREE.MeshPhysicalMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.45 })
+      );
+      balcGlass.position.set(bx, h * 0.55 + 0.42, -d / 2 - 1.32);
+      g.add(balcFloor, balcGlass);
+    });
+  }
 
   const goldTrim = new THREE.Mesh(
     new THREE.BoxGeometry(w + 0.25, 0.16, d + 0.25),
-    new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.7, roughness: 0.25 })
+    new THREE.MeshStandardMaterial({ color: tier >= 4 ? '#f8fafc' : '#cbd5e1', metalness: 0.3, roughness: 0.3 })
   );
   goldTrim.position.y = h + 0.04;
   g.add(goldTrim);
@@ -316,7 +333,7 @@ function buildExteriorHouseMesh(tier: number, accentHex: string): THREE.Group {
     g.add(wing, wingRoof);
   }
 
-  const doorMat = new THREE.MeshStandardMaterial({ color: '#451a03', roughness: 0.5 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: tier >= 4 ? '#38bdf8' : '#2563eb', roughness: 0.4 });
   const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.3, 0.16), doorMat);
   door.position.set(0, 1.22, -d / 2 - 0.04);
   g.add(door);
@@ -1430,8 +1447,8 @@ export default function Grounds3D({
     scene.add(pitchBall);
     const ballVel = new THREE.Vector3();
 
-    // --- 2. CAR DEALERSHIP (-25, 24) ---
-    const showroomBuilding = buildShopBuilding(12, 4.8, 8.5, '#0f172a', '#38bdf8');
+    // --- 2. CAR DEALERSHIP (-25, 24) (White & Glass Showroom matching Image 14) ---
+    const showroomBuilding = buildShopBuilding(12, 4.8, 8.5, '#f8fafc', '#0284c7');
     showroomBuilding.position.set(-25, 0, 24);
     const roofCarPedestal = new THREE.Mesh(
       new THREE.CylinderGeometry(2.4, 2.7, 0.45, 20),
@@ -1453,18 +1470,24 @@ export default function Grounds3D({
       showcaseCars.push(cModel);
     });
 
-    // --- 3. GROCERY, RESTAURANT, MARKET, SCHOOL, AND FUEL STATION ---
-    const groceryBldg = buildShopBuilding(10, 4.2, 7.5, '#065f46', '#10b981');
+    // --- 3. SUPERMART / GROCERY, RESTAURANT, MALL, SCHOOL, AND FUEL STATION ---
+    // Supermart / Grocery (White & Red Arch matching Image 12)
+    const groceryBldg = buildShopBuilding(10.5, 4.3, 7.8, '#f1f5f9', '#dc2626');
     groceryBldg.position.copy(GROCERY_POS);
-    const groceryAwning = new THREE.Mesh(
-      new THREE.BoxGeometry(8.8, 0.28, 1.8),
-      new THREE.MeshStandardMaterial({ color: '#10b981', roughness: 0.5 })
+    const supermartSign = new THREE.Mesh(
+      new THREE.BoxGeometry(7.5, 1.15, 0.28),
+      new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#991b1b', emissiveIntensity: 0.5 })
     );
-    groceryAwning.position.set(GROCERY_POS.x, 2.9, GROCERY_POS.z + 4.4);
-    groceryAwning.rotation.x = 0.18;
-    scene.add(groceryBldg, groceryAwning);
+    supermartSign.position.set(GROCERY_POS.x, 4.95, GROCERY_POS.z + 3.9);
+    const groceryAwning = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 0.35, 1.4),
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 })
+    );
+    groceryAwning.position.set(GROCERY_POS.x, 3.1, GROCERY_POS.z + 4.3);
+    scene.add(groceryBldg, supermartSign, groceryAwning);
 
-    const restBldg = buildShopBuilding(11, 4.4, 8, '#7c2d12', '#f59e0b');
+    // Restaurant (Apricot Orange, Red/White Awning, Circular Fork&Spoon Emblem matching Image 4)
+    const restBldg = buildShopBuilding(11, 4.4, 8, '#fb923c', '#ef4444');
     restBldg.position.copy(RESTAURANT_POS);
     const restAwning = new THREE.Mesh(
       new THREE.BoxGeometry(9.6, 0.28, 2.0),
@@ -1472,6 +1495,12 @@ export default function Grounds3D({
     );
     restAwning.position.set(RESTAURANT_POS.x, 2.95, RESTAURANT_POS.z + 4.6);
     restAwning.rotation.x = 0.2;
+    const restEmblem = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 1.1, 0.26, 20),
+      new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#eab308', emissiveIntensity: 0.5 })
+    );
+    restEmblem.rotation.x = Math.PI / 2;
+    restEmblem.position.set(RESTAURANT_POS.x, 4.9, RESTAURANT_POS.z + 4.05);
     [-2.8, 2.8].forEach((px) => {
       const patioTbl = new THREE.Mesh(
         new THREE.CylinderGeometry(0.65, 0.65, 0.08, 12),
@@ -1490,30 +1519,43 @@ export default function Grounds3D({
       umbrella.position.set(RESTAURANT_POS.x + px, 2.05, RESTAURANT_POS.z + 5.6);
       scene.add(patioTbl, patioPole, umbrella);
     });
-    scene.add(restBldg, restAwning);
+    scene.add(restBldg, restAwning, restEmblem);
 
-    const marketBldg = buildShopBuilding(13, 5.2, 8.5, '#1e3a8a', '#38bdf8');
+    // Modern Curved Cream & Glass Mall (matching Image 9)
+    const marketBldg = buildShopBuilding(13.5, 5.4, 8.8, '#f8fafc', '#38bdf8');
     marketBldg.position.copy(MARKET_POS);
     const mallAtrium = new THREE.Mesh(
-      new THREE.BoxGeometry(7.2, 1.6, 5.2),
-      new THREE.MeshPhysicalMaterial({ color: '#bae6fd', transparent: true, opacity: 0.55, roughness: 0.08 })
+      new THREE.BoxGeometry(12.2, 2.2, 7.6),
+      new THREE.MeshPhysicalMaterial({ color: '#bae6fd', transparent: true, opacity: 0.52, roughness: 0.08 })
     );
-    mallAtrium.position.set(MARKET_POS.x, 6.0, MARKET_POS.z);
+    mallAtrium.position.set(MARKET_POS.x, 6.4, MARKET_POS.z);
     scene.add(marketBldg, mallAtrium);
 
-    // School Building (-42, 0, -28) with Clock Tower & Yellow School Bus
-    const schoolBldg = buildShopBuilding(14, 5.4, 9.5, '#92400e', '#facc15');
+    // Brick & Red-Tile Pitched-Roof School with Bell Tower & Flag (matching Image 1)
+    const schoolBldg = buildShopBuilding(14, 5.4, 9.5, '#d97706', '#b91c1c');
     schoolBldg.position.copy(SCHOOL_POS);
+    const schoolRoof = new THREE.Mesh(
+      new THREE.ConeGeometry(9.6, 2.8, 4),
+      new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.65 })
+    );
+    schoolRoof.position.set(SCHOOL_POS.x, 6.8, SCHOOL_POS.z);
+    schoolRoof.rotation.y = Math.PI / 4;
     const clockTower = new THREE.Mesh(
       new THREE.BoxGeometry(2.6, 3.2, 2.6),
-      new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.6 })
+      new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.6 })
     );
-    clockTower.position.set(SCHOOL_POS.x, 7.0, SCHOOL_POS.z);
+    clockTower.position.set(SCHOOL_POS.x, 8.2, SCHOOL_POS.z);
+    const towerCap = new THREE.Mesh(
+      new THREE.ConeGeometry(2.0, 1.5, 4),
+      new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.6 })
+    );
+    towerCap.position.set(SCHOOL_POS.x, 10.5, SCHOOL_POS.z);
+    towerCap.rotation.y = Math.PI / 4;
     const clockFace = new THREE.Mesh(
       new THREE.CircleGeometry(0.72, 16),
       new THREE.MeshStandardMaterial({ color: '#fef9c3', emissive: '#fde047', emissiveIntensity: 0.5 })
     );
-    clockFace.position.set(SCHOOL_POS.x, 7.2, SCHOOL_POS.z + 1.32);
+    clockFace.position.set(SCHOOL_POS.x, 8.3, SCHOOL_POS.z + 1.32);
     const schoolBus = new THREE.Mesh(
       new THREE.BoxGeometry(4.4, 1.65, 1.75),
       new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35 })
@@ -1524,7 +1566,7 @@ export default function Grounds3D({
       new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.88 })
     );
     schoolYard.position.set(SCHOOL_POS.x, 0.025, SCHOOL_POS.z + 2.5);
-    scene.add(schoolYard, schoolBldg, clockTower, clockFace, schoolBus);
+    scene.add(schoolYard, schoolBldg, schoolRoof, clockTower, towerCap, clockFace, schoolBus);
 
     // Fuel & Repair Station (42, 0, -14)
     const fuelStationBldg = buildFuelStationMesh();
@@ -1546,18 +1588,18 @@ export default function Grounds3D({
     roofPhoneScreen.position.set(PHONE_STORE_POS.x, 5.9, PHONE_STORE_POS.z + 0.12);
     scene.add(phoneStoreBldg, roofPhoneFrame, roofPhoneScreen);
 
-    // Toy Store (18, 0, -14)
-    const toyStoreBldg = buildShopBuilding(10, 4.4, 7.5, '#581c87', '#f472b6');
+    // Toy / Games Store (matching Image 5: Orange-Red with Yellow Awning)
+    const toyStoreBldg = buildShopBuilding(10, 4.4, 7.5, '#ea580c', '#facc15');
     toyStoreBldg.position.copy(TOY_STORE_POS);
     const roofGiftBox = new THREE.Mesh(
       new THREE.BoxGeometry(1.5, 1.5, 1.5),
-      new THREE.MeshStandardMaterial({ color: '#f43f5e', roughness: 0.35 })
+      new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35 })
     );
     roofGiftBox.position.set(TOY_STORE_POS.x, 5.5, TOY_STORE_POS.z);
     scene.add(toyStoreBldg, roofGiftBox);
 
-    // Electronics & Furniture Store (-42, 0, 12)
-    const elecStoreBldg = buildShopBuilding(11, 4.6, 8, '#0f172a', '#38bdf8');
+    // Electronics Store (-42, 0, 12) (Sleek Modern White/Silver Glass Showroom matching Image 13)
+    const elecStoreBldg = buildShopBuilding(11, 4.6, 8, '#e2e8f0', '#38bdf8');
     elecStoreBldg.position.copy(ELECTRONICS_STORE_POS);
     const roofConsoleSign = new THREE.Mesh(
       new THREE.BoxGeometry(2.2, 1.2, 0.3),
@@ -1567,7 +1609,7 @@ export default function Grounds3D({
     scene.add(elecStoreBldg, roofConsoleSign);
 
     // Furniture Store (-42, 0, 26) with Rooftop Sofa Display
-    const furnStoreBldg = buildShopBuilding(11, 4.6, 8, '#292524', '#f59e0b');
+    const furnStoreBldg = buildShopBuilding(11, 4.6, 8, '#d6d3d1', '#f59e0b');
     furnStoreBldg.position.copy(FURNITURE_STORE_POS);
     const roofSofa = new THREE.Mesh(
       new THREE.BoxGeometry(2.8, 0.9, 1.3),
@@ -1576,9 +1618,14 @@ export default function Grounds3D({
     roofSofa.position.set(FURNITURE_STORE_POS.x, 5.2, FURNITURE_STORE_POS.z);
     scene.add(furnStoreBldg, roofSofa);
 
-    // Clothing Store (-28, 0, -38) with Colorful Fashion Display
-    const clothStoreBldg = buildShopBuilding(11, 4.6, 8, '#1e1b4b', '#ec4899');
+    // Clothing Store (-28, 0, -38) (Bright Red CLOTHING STORE Sign + Glass Front matching Image 10)
+    const clothStoreBldg = buildShopBuilding(11, 4.6, 8, '#fb923c', '#dc2626');
     clothStoreBldg.position.copy(CLOTHING_STORE_POS);
+    const clothRedSign = new THREE.Mesh(
+      new THREE.BoxGeometry(10.5, 1.25, 0.32),
+      new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#991b1b', emissiveIntensity: 0.6 })
+    );
+    clothRedSign.position.set(CLOTHING_STORE_POS.x, 4.9, CLOTHING_STORE_POS.z + 4.05);
     [-2.0, 2.0].forEach((mx, mi) => {
       const mBody = new THREE.Mesh(
         new THREE.CylinderGeometry(0.32, 0.38, 1.65, 10),
@@ -1587,9 +1634,9 @@ export default function Grounds3D({
       mBody.position.set(CLOTHING_STORE_POS.x + mx, 0.9, CLOTHING_STORE_POS.z + 4.4);
       scene.add(mBody);
     });
-    scene.add(clothStoreBldg);
+    scene.add(clothStoreBldg, clothRedSign);
 
-    // Mosque (42, 0, 14) with Dome & Minaret
+    // Mosque (42, 0, 14) with Turquoise Domes & White Minarets (matching Image 6)
     const mosqueGroup = new THREE.Group();
     mosqueGroup.position.copy(MOSQUE_POS);
     const mosqueBody = new THREE.Mesh(
@@ -1600,9 +1647,15 @@ export default function Grounds3D({
     mosqueBody.castShadow = true;
     const mosqueDome = new THREE.Mesh(
       new THREE.SphereGeometry(2.8, 18, 14, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: '#10b981', roughness: 0.3, metalness: 0.2 })
+      new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.28, metalness: 0.25 })
     );
     mosqueDome.position.y = 4.8;
+    const mosqueArchGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 3.0, 0.3),
+      new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#f59e0b', emissiveIntensity: 0.9 })
+    );
+    mosqueArchGlow.position.set(0, 1.5, 5.05);
+    mosqueGroup.add(mosqueArchGlow);
     const minaret = new THREE.Mesh(
       new THREE.CylinderGeometry(0.6, 0.75, 10.5, 12),
       new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.45 })

@@ -327,6 +327,7 @@ export default function House3D({
   const [sleepStage, setSleepStage] = useState<'none' | 'lying' | 'blackout'>('none');
   const [furnitureEditOpen, setFurnitureEditOpen] = useState(false);
   const [closetOpen, setClosetOpen] = useState(false);
+  const [hudCollapsed, setHudCollapsed] = useState(false);
   const [pcOpen, setPcOpen] = useState(false);
   const [pcApp, setPcApp] = useState<'desktop' | 'chrome' | 'ai' | 'steam' | 'business'>('desktop');
   const [pcChromeQuery, setPcChromeQuery] = useState('');
@@ -2952,8 +2953,17 @@ export default function House3D({
     <div className="relative w-full h-screen bg-[#0c121e] overflow-hidden select-none">
       <div ref={mountRef} className="w-full h-full cursor-pointer" />
 
+      <button
+        type="button"
+        onClick={() => setHudCollapsed((v) => !v)}
+        className="pointer-events-auto fixed top-2.5 left-2.5 z-40 px-2.5 py-1 rounded-lg bg-[#0b1320]/85 hover:bg-slate-800 border border-slate-600/70 text-[11px] font-extrabold text-slate-200 shadow-lg backdrop-blur-sm"
+      >
+        {hudCollapsed ? '👁️ إظهار الأزرار' : '👁️ إخفاء الأزرار'}
+      </button>
+
       {/* Top Info Bar */}
-      <div className="absolute top-2.5 sm:top-4 inset-x-2.5 sm:inset-x-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 pointer-events-none">
+      {!hudCollapsed && (
+      <div className="absolute top-10 sm:top-12 inset-x-2.5 sm:inset-x-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto bg-[#0b1320]/95 border border-slate-700 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 space-y-1">
           <div className="text-[11px] sm:text-xs text-emerald-400 font-semibold">
             {isVisitor
@@ -3113,6 +3123,7 @@ export default function House3D({
           </button>
         </div>
       </div>
+      )}
 
       {/* Swimming Badge / Proximity Hint / Action Toast */}
       {(gameRoomToast || isSwimmingUi || (nearZone !== 'none' && !tvOpen && !trophyInspectorOpen && activeMiniGame === 'none')) && (
@@ -3253,7 +3264,8 @@ export default function House3D({
       )}
 
       {/* Interactive Family Control Panel in House3D (for Married Players) */}
-      {!isVisitor &&
+      {!hudCollapsed &&
+        !isVisitor &&
         career.family.maritalStatus === 'married' &&
         !tvOpen &&
         !trophyInspectorOpen &&
