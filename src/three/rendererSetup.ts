@@ -28,6 +28,7 @@ export function createStudioRenderer(container: HTMLElement): StudioRendererBund
   const renderer = new THREE.WebGLRenderer({
     antialias: !isSoftwareGl,
     powerPreference: 'high-performance',
+    preserveDrawingBuffer: true,
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
