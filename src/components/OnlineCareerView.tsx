@@ -75,6 +75,8 @@ export default function OnlineCareerView({
   const [wsError, setWsError] = useState<string | null>(null);
   const [room, setRoom] = useState<OnlineRoomState | null>(null);
   const [liveMatch, setLiveMatch] = useState<OnlineMatchSnapshot | null>(null);
+  const liveMatchRef = useRef<OnlineMatchSnapshot | null>(null);
+  const lastHudSigRef = useRef<string>('');
 
   const [selectedCareerId, setSelectedCareerId] = useState<string>(
     account.activeCareerId ?? account.careers[0]?.id ?? ''
@@ -138,12 +140,15 @@ export default function OnlineCareerView({
   };
 
   useEffect(() => {
+    if (liveMatch?.active) return;
     void refreshOnlinePlayers();
     const iv = window.setInterval(() => {
-      void refreshOnlinePlayers();
+      if (!liveMatchRef.current?.active) {
+        void refreshOnlinePlayers();
+      }
     }, 6000);
     return () => window.clearInterval(iv);
-  }, [token]);
+  }, [token, liveMatch?.active]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const roomCodeRef = useRef<string | null>(null);
@@ -191,11 +196,18 @@ export default function OnlineCareerView({
           }
         } else if (msg.type === 'room:state' && msg.room) {
           const nextRoom = msg.room as OnlineRoomState;
+          liveMatchRef.current = nextRoom.match;
           setRoom(nextRoom);
           setLiveMatch(nextRoom.match);
           setWsError(null);
         } else if (msg.type === 'match:state' && msg.match) {
-          setLiveMatch(msg.match as OnlineMatchSnapshot);
+          const nextM = msg.match as OnlineMatchSnapshot;
+          liveMatchRef.current = nextM;
+          const sig = `${nextM.active}|${nextM.ended}|${nextM.homeGoals}|${nextM.awayGoals}|${nextM.minute}|${nextM.banner ?? ''}|${nextM.mysteryBoost ?? ''}|${nextM.penaltyShootout?.active ?? false}|${nextM.penaltyShootout?.homeScore ?? 0}|${nextM.penaltyShootout?.awayScore ?? 0}`;
+          if (sig !== lastHudSigRef.current) {
+            lastHudSigRef.current = sig;
+            setLiveMatch(nextM);
+          }
         } else if (msg.type === 'error' && typeof msg.error === 'string') {
           setWsError(msg.error);
         }
@@ -232,6 +244,7 @@ export default function OnlineCareerView({
       <OnlineMatch3D
         room={room}
         match={liveMatch}
+        liveMatchRef={liveMatchRef}
         myAccountId={account.id}
         isHost={room.hostAccountId === account.id}
         onSendInput={(inp) => sendWs({ type: 'match:input', ...inp })}
@@ -658,6 +671,7 @@ export default function OnlineCareerView({
                   sendWs({
                     type: 'room:create',
                     careerId: chosenCareer?.id,
+                    careerSnapshot: chosenCareer,
                     clubId: selectedClubId,
                     opponentId: selectedOpponentId,
                     team: creatorTeam,
@@ -743,6 +757,7 @@ export default function OnlineCareerView({
                     type: 'room:join',
                     code: joinCode.trim(),
                     careerId: chosenCareer?.id,
+                    careerSnapshot: chosenCareer,
                     team: joinTeam,
                   })
                 }
