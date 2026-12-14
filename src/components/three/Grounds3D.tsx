@@ -20,6 +20,7 @@ import {
   FamilyActivityType,
   getClubById,
   getTotalWeeklyIncomeBreakdown,
+  performPrayer,
 } from '../../engine/careerLogic';
 import { readGamepadSnapshot, tryUnlockOrientation, useDeviceMode } from '../../engine/deviceControl';
 import { animatePlayerRig, createLuxuryCarModel, createPlayerModel } from '../../three/models';
@@ -74,6 +75,7 @@ interface Grounds3DProps {
     accent: 'none' | 'stripes' | 'spoiler'
   ) => void;
   onUpdateCarVitals?: (carId: string, fuel: number, condition: number) => void;
+  onUpdateCareer?: (updater: (prev: CareerState) => CareerState) => void;
 }
 
 interface HousePlot {
@@ -102,6 +104,23 @@ const SCHOOL_POS = new THREE.Vector3(-42, 0, -28);
 const FUEL_STATION_POS = new THREE.Vector3(42, 0, -14);
 const PHONE_STORE_POS = new THREE.Vector3(-14, 0, 22);
 const TOY_STORE_POS = new THREE.Vector3(14, 0, -24);
+const ELECTRONICS_STORE_POS = new THREE.Vector3(-42, 0, 12);
+const MOSQUE_POS = new THREE.Vector3(42, 0, 14);
+const MOUNTAIN_PEAKS = [
+  { x: -78, z: -62, radius: 22, height: 11.5 },
+  { x: -88, z: -32, radius: 18, height: 8.5 },
+];
+function getMountainHeight(x: number, z: number): number {
+  let maxH = 0;
+  for (const m of MOUNTAIN_PEAKS) {
+    const d = Math.hypot(x - m.x, z - m.z);
+    if (d < m.radius) {
+      const h = m.height * Math.pow(1 - d / m.radius, 1.35);
+      if (h > maxH) maxH = h;
+    }
+  }
+  return maxH;
+}
 const PLAZA_CENTER_POS = new THREE.Vector3(14, 0, 14);
 const CORNICHE_POS = new THREE.Vector3(114, 0, 12);
 const STADIUM_GATE_POS = new THREE.Vector3(64, 0, -54);
@@ -202,6 +221,8 @@ type NearInteractTarget =
   | { kind: 'fuel_station' }
   | { kind: 'phone_store' }
   | { kind: 'toy_store' }
+  | { kind: 'electronics_store' }
+  | { kind: 'mosque' }
   | { kind: 'plaza' }
   | { kind: 'pitch' }
   | { kind: 'corniche' }
@@ -735,6 +756,7 @@ export default function Grounds3D({
   onCompleteDailyMission,
   onCustomizeCar,
   onUpdateCarVitals,
+  onUpdateCareer,
 }: Grounds3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [deviceMode] = useDeviceMode();
@@ -919,6 +941,7 @@ export default function Grounds3D({
     onUpdateCarVitals,
     onCollectSecret,
     onJoinChallengeRoom,
+    onUpdateCareer,
   });
   callbacksRef.current = {
     onOpenOwnHouse,
@@ -929,6 +952,7 @@ export default function Grounds3D({
     onUpdateCarVitals,
     onCollectSecret,
     onJoinChallengeRoom,
+    onUpdateCareer,
   };
 
   useEffect(() => {
@@ -1081,6 +1105,8 @@ export default function Grounds3D({
       { id: 'own_house', label: `منزلك: ${activeHouse.name}`, sub: 'اضغط دخول' },
       { id: 'phone_store_bldg', label: '📱 متجر الجوالات الذكية', sub: 'شراء وترقية الجوال' },
       { id: 'toy_store_bldg', label: '🧸 متجر الألعاب والهدايا', sub: 'ألعاب وهدايا للأبناء' },
+      { id: 'electronics_store_bldg', label: '💻 متجر الإلكترونيات والأثاث', sub: 'سوني 5، PC، لابتوب، أثاث، ملابس' },
+      { id: 'mosque_bldg', label: '🕌 المسجد الكبير', sub: 'أداء الصلوات الخمس' },
       { id: 'dealership_bldg', label: '🚗 معرض السيارات الفاخرة', sub: 'شراء وتعديل السيارات' },
       { id: 'grocery_bldg', label: '🛒 البقالة', sub: 'مشروبات ومقاضي' },
       { id: 'restaurant_bldg', label: '🍽️ المطعم', sub: 'وجبات وطاقة' },
@@ -1400,6 +1426,60 @@ export default function Grounds3D({
     );
     roofGiftBox.position.set(TOY_STORE_POS.x, 5.5, TOY_STORE_POS.z);
     scene.add(toyStoreBldg, roofGiftBox);
+
+    // Electronics & Furniture Store (-42, 0, 12)
+    const elecStoreBldg = buildShopBuilding(11, 4.6, 8, '#0f172a', '#38bdf8');
+    elecStoreBldg.position.copy(ELECTRONICS_STORE_POS);
+    const roofConsoleSign = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 1.2, 0.3),
+      new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 1.2 })
+    );
+    roofConsoleSign.position.set(ELECTRONICS_STORE_POS.x, 5.6, ELECTRONICS_STORE_POS.z);
+    scene.add(elecStoreBldg, roofConsoleSign);
+
+    // Mosque (42, 0, 14) with Dome & Minaret
+    const mosqueGroup = new THREE.Group();
+    mosqueGroup.position.copy(MOSQUE_POS);
+    const mosqueBody = new THREE.Mesh(
+      new THREE.BoxGeometry(11, 4.8, 10),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.55 })
+    );
+    mosqueBody.position.y = 2.4;
+    mosqueBody.castShadow = true;
+    const mosqueDome = new THREE.Mesh(
+      new THREE.SphereGeometry(2.8, 18, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: '#10b981', roughness: 0.3, metalness: 0.2 })
+    );
+    mosqueDome.position.y = 4.8;
+    const minaret = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.6, 0.75, 10.5, 12),
+      new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.45 })
+    );
+    minaret.position.set(4.5, 5.25, -3.5);
+    const minaretCap = new THREE.Mesh(
+      new THREE.ConeGeometry(0.75, 1.6, 12),
+      new THREE.MeshStandardMaterial({ color: '#f59e0b', metalness: 0.6, roughness: 0.25 })
+    );
+    minaretCap.position.set(4.5, 11.2, -3.5);
+    mosqueGroup.add(mosqueBody, mosqueDome, minaret, minaretCap);
+    scene.add(mosqueGroup);
+
+    // Climbable Mountains in West / North-West
+    MOUNTAIN_PEAKS.forEach((pk) => {
+      const mtn = new THREE.Mesh(
+        new THREE.ConeGeometry(pk.radius, pk.height, 24, 6),
+        new THREE.MeshStandardMaterial({ color: '#78716c', roughness: 0.92 })
+      );
+      mtn.position.set(pk.x, pk.height / 2, pk.z);
+      mtn.castShadow = !isSoftwareGl;
+      mtn.receiveShadow = true;
+      const cap = new THREE.Mesh(
+        new THREE.ConeGeometry(pk.radius * 0.35, pk.height * 0.35, 18),
+        new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.7 })
+      );
+      cap.position.set(pk.x, pk.height * 0.83, pk.z);
+      scene.add(mtn, cap);
+    });
 
     // --- 3B. DISTRICT 4: CORNICHE WATERFRONT & SEA BEACH (East x = 110..170) ---
     const sandStrip = new THREE.Mesh(
@@ -2349,7 +2429,8 @@ export default function Grounds3D({
             playerVelY = 0;
           }
         }
-        playerRig.root.position.y = playerAirY;
+        const mtnGroundY = getMountainHeight(playerRig.root.position.x, playerRig.root.position.z);
+        playerRig.root.position.y = mtnGroundY + playerAirY;
         if (Math.abs(mx) > 0.08 || Math.abs(mz) > 0.08) {
           const cosY = Math.cos(camYaw);
           const sinY = Math.sin(camYaw);
@@ -2603,6 +2684,8 @@ export default function Grounds3D({
       projectToBadge('own_house', OWN_HOUSE_POS.x, 7.2, OWN_HOUSE_POS.z);
       projectToBadge('phone_store_bldg', PHONE_STORE_POS.x, 7.6, PHONE_STORE_POS.z);
       projectToBadge('toy_store_bldg', TOY_STORE_POS.x, 7.2, TOY_STORE_POS.z);
+      projectToBadge('electronics_store_bldg', ELECTRONICS_STORE_POS.x, 7.2, ELECTRONICS_STORE_POS.z);
+      projectToBadge('mosque_bldg', MOSQUE_POS.x, 8.2, MOSQUE_POS.z);
       projectToBadge('dealership_bldg', DEALERSHIP_POS.x, 6.2, DEALERSHIP_POS.z);
       projectToBadge('grocery_bldg', GROCERY_POS.x, 5.8, GROCERY_POS.z);
       projectToBadge('restaurant_bldg', RESTAURANT_POS.x, 5.8, RESTAURANT_POS.z);
@@ -2640,6 +2723,10 @@ export default function Grounds3D({
         nextNear = { kind: 'phone_store' };
       } else if (pPos.distanceTo(TOY_STORE_POS) < 7.2) {
         nextNear = { kind: 'toy_store' };
+      } else if (pPos.distanceTo(ELECTRONICS_STORE_POS) < 7.8) {
+        nextNear = { kind: 'electronics_store' };
+      } else if (pPos.distanceTo(MOSQUE_POS) < 8.5) {
+        nextNear = { kind: 'mosque' };
       } else if (pPos.distanceTo(RESTAURANT_POS) < 7.5) {
         nextNear = { kind: 'restaurant' };
       } else if (pPos.distanceTo(MARKET_POS) < 8.5) {
@@ -2691,6 +2778,22 @@ export default function Grounds3D({
           setEnteredShop('phone_store');
         } else if (nt.kind === 'toy_store') {
           setEnteredShop('toy_store');
+        } else if (nt.kind === 'electronics_store') {
+          setEnteredShop('electronics_store');
+        } else if (nt.kind === 'mosque') {
+          if (!career.profile.isMuslim) {
+            showToast('🕌 هذا المسجد لأداء الصلوات للاعبين المسلمين.');
+          } else {
+            const allP: Array<'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'> = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+            const nextP = allP.find((p) => Array.isArray(career.prayersToday) || !career.prayersToday?.[p]);
+            if (!nextP) {
+              showToast('🕌 أتممت جميع الصلوات الخمس اليوم، تقبل الله!');
+            } else {
+              callbacksRef.current.onUpdateCareer?.((prev) => performPrayer(prev, nextP));
+              soundFX.playChime();
+              showToast(`🕌 أدّيت صلاة اليوم بنجاح (+سعادة وانضباط)!`);
+            }
+          }
         } else if (nt.kind === 'restaurant') {
           setEnteredShop('restaurant');
         } else if (nt.kind === 'market') {
@@ -3082,6 +3185,7 @@ export default function Grounds3D({
             onCityPurchase={onCityPurchase}
             onToyBought={() => onFamilyActivity?.('home_game')}
             onOpenPhone={onOpenPhone}
+            onUpdateCareer={onUpdateCareer}
           />
         </div>
       )}
@@ -3918,7 +4022,11 @@ export default function Grounds3D({
                                                   nearTarget.prop.buildType === 'cafe'
                                                 ? `☕ ${nearTarget.prop.name} — اضغط [E] للاستراحة وضيافة VIP`
                                                 : `🏢 ${nearTarget.prop.name} — اضغط [E] لتفقد مشروعك التجاري`
-                                        : `🏡 منزل ${nearTarget.player.playerName} (❤️${nearTarget.player.houseLikes ?? 0}) — اضغط [E] للزيارة!`}
+                                        : nearTarget.kind === 'electronics_store'
+                                          ? '💻 متجر الإلكترونيات والأثاث — اضغط [E] للدخول'
+                                          : nearTarget.kind === 'mosque'
+                                            ? '🕌 المسجد الكبير — اضغط [E] لأداء الصلاة'
+                                            : `🏡 منزل ${nearTarget.player.playerName} (❤️${nearTarget.player.houseLikes ?? 0}) — اضغط [E] للزيارة!`}
           </button>
         </div>
       )}
@@ -4114,6 +4222,13 @@ export default function Grounds3D({
             className="px-3 py-1.5 rounded-lg bg-pink-600/25 border border-pink-500/40 text-pink-200 text-xs font-bold flex items-center gap-1"
           >
             🧸 متجر الألعاب
+          </button>
+          <button
+            type="button"
+            onClick={() => setEnteredShop('electronics_store')}
+            className="px-3 py-1.5 rounded-lg bg-sky-600/25 border border-sky-500/40 text-sky-200 text-xs font-bold flex items-center gap-1"
+          >
+            💻 الإلكترونيات والأثاث
           </button>
           <button
             type="button"

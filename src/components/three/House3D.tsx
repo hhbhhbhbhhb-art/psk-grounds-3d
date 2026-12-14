@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { CareerState, PropertyItem } from '../../types/career';
-import { FamilyActivityType, getClubById, getChildStage } from '../../engine/careerLogic';
+import { FamilyActivityType, getClubById, getChildStage, sleepWithQuality } from '../../engine/careerLogic';
 import { getInvitableGuests, InvitableGuest } from '../../engine/socialInvites';
 import {
   animatePlayerRig,
@@ -56,6 +56,7 @@ interface House3DProps {
     action: 'like' | 'rate',
     stars?: number
   ) => Promise<{ likesCount: number; ratingAvg: number } | null> | void;
+  onUpdateCareer?: (updater: (prev: CareerState) => CareerState) => void;
 }
 
 type RoomPreset =
@@ -300,13 +301,16 @@ export default function House3D({
   onFamilyActivity,
   onBilliardOrArcadeReward,
   onRateRemoteHouse,
+  onUpdateCareer,
 }: House3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [deviceMode] = useDeviceMode();
   const [tvOpen, setTvOpen] = useState(false);
   const [trophyInspectorOpen, setTrophyInspectorOpen] = useState(false);
   const [gameRoomToast, setGameRoomToast] = useState<string | null>(null);
-  const [tvChannel, setTvChannel] = useState<'news' | 'analysis' | 'standings' | 'hodhod' | 'majid' | 'sports' | 'youtube'>('youtube');
+  const [sleepStage, setSleepStage] = useState<'none' | 'lying' | 'blackout'>('none');
+  const [furnitureEditOpen, setFurnitureEditOpen] = useState(false);
+  const [tvChannel, setTvChannel] = useState<'news' | 'analysis' | 'standings' | 'hodhod' | 'majid' | 'sports' | 'youtube' | 'netflix'>('youtube');
   const [tvYtVideos, setTvYtVideos] = useState<Array<{ id: string; videoId: string; title: string; channel: string; published: string }>>([]);
   const [tvYtEmbedId, setTvYtEmbedId] = useState<string | null>(null);
   const [tvLocalVideoSrc, setTvLocalVideoSrc] = useState<string | null>(null);
@@ -2753,17 +2757,41 @@ export default function House3D({
               {activeFloor === 1 ? '🛗 اصعد للطابق 2' : '🛗 انزل للطابق 1'}
             </button>
           )}
-          {!isVisitor && isStandalone && onPlayerSleep && (
+          {!isVisitor && isStandalone && (onPlayerSleep || onUpdateCareer) && (
             <button
               type="button"
               onClick={() => {
                 setActiveFloor(1);
                 setRoomPreset('bedroom');
-                triggerFamilyAction('player_sleep');
+                setSleepStage('lying');
+                window.setTimeout(() => {
+                  setSleepStage('blackout');
+                  window.setTimeout(() => {
+                    setSleepStage('none');
+                    if (onUpdateCareer) {
+                      const isLate = Math.random() < 0.35;
+                      onUpdateCareer((prev) => sleepWithQuality(prev, isLate));
+                    } else {
+                      onPlayerSleep?.();
+                    }
+                    soundFX.playChime();
+                  }, 1700);
+                }, 1500);
               }}
               className="min-h-[38px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold whitespace-nowrap"
             >
               🛏️ نوم / راحة
+            </button>
+          )}
+          {!isVisitor && onUpdateCareer && (
+            <button
+              type="button"
+              onClick={() => setFurnitureEditOpen((v) => !v)}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap ${
+                furnitureEditOpen ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+              }`}
+            >
+              🪑 ترتيب الأثاث ({(career.houseFurniture ?? []).length})
             </button>
           )}
           {!isVisitor && onOpenPhone && (
@@ -3436,6 +3464,7 @@ export default function House3D({
                 {(
                   [
                     { id: 'youtube', label: '▶️ يوتيوب' },
+                    { id: 'netflix', label: '🎬 نتفليكس' },
                     { id: 'hodhod', label: '🐤 هدهد' },
                     { id: 'majid', label: '🌟 ماجد' },
                     { id: 'sports', label: '⚽ الرياضية' },
@@ -3452,6 +3481,7 @@ export default function House3D({
                       if (ch.id === 'hodhod') loadTvYouTube('قناة هدهد للأطفال');
                       else if (ch.id === 'majid') loadTvYouTube('قناة ماجد للأطفال');
                       else if (ch.id === 'sports') loadTvYouTube('القناة الرياضية السعودية ملخصات أهداف');
+                      else if (ch.id === 'netflix') loadTvYouTube('أفلام وثائقية كرة قدم');
                     }}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
                       tvChannel === ch.id ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -3471,7 +3501,7 @@ export default function House3D({
             </div>
 
             <div className="p-4 sm:p-5 max-h-[70vh] overflow-y-auto space-y-4">
-              {(tvChannel === 'youtube' || tvChannel === 'hodhod' || tvChannel === 'majid' || tvChannel === 'sports') && (
+              {(tvChannel === 'youtube' || tvChannel === 'netflix' || tvChannel === 'hodhod' || tvChannel === 'majid' || tvChannel === 'sports') && (
                 <div className="space-y-3">
                   <form
                     onSubmit={(e) => {
@@ -3706,6 +3736,116 @@ export default function House3D({
               })}
             </div>
           </div>
+        </div>
+      )}
+      {/* 3-Stage Sleep Overlay (lying open-eyed -> black screen -> wake) */}
+      {sleepStage !== 'none' && (
+        <div
+          className={`fixed inset-0 z-[70] flex flex-col items-center justify-center p-6 transition-colors duration-700 ${
+            sleepStage === 'blackout' ? 'bg-black' : 'bg-slate-950/75 backdrop-blur-sm'
+          }`}
+        >
+          {sleepStage === 'lying' ? (
+            <div className="p-6 rounded-2xl bg-[#0b1320] border border-indigo-500/40 text-center space-y-2 max-w-sm">
+              <div className="text-3xl">👁️🛏️</div>
+              <div className="text-sm font-extrabold text-white">مستلقي على السرير وعينيك مفتوحتان...</div>
+              <div className="text-xs text-slate-400">تستعد للنوم والراحة في غرفتك</div>
+            </div>
+          ) : (
+            <div className="text-center space-y-2">
+              <div className="text-3xl">💤</div>
+              <div className="text-sm font-bold text-slate-300">نوم عميق...</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3D Wedding Ceremony Overlay */}
+      {career.pendingWedding && !isVisitor && (
+        <div className="fixed inset-0 z-[65] bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-gradient-to-b from-amber-950/90 to-[#0b1320] border-2 border-amber-400 rounded-2xl p-6 text-center space-y-3 shadow-2xl">
+            <div className="text-4xl">💍🎉🏛️</div>
+            <h3 className="text-lg font-extrabold text-amber-300">حفل الزفاف 3D — ألف مبروك!</h3>
+            <p className="text-xs text-slate-200">
+              تم عقد القران على <strong className="text-white">{career.pendingWedding.spouseName}</strong> في{' '}
+              <strong className="text-amber-300">{career.pendingWedding.hallLabel}</strong>!
+            </p>
+            <div className="p-3 rounded-xl bg-black/40 border border-amber-500/30 text-xs space-y-1 text-slate-300">
+              <div>المهر والوليمة والقاعة: <strong className="text-emerald-400">${career.pendingWedding.totalCost.toLocaleString()}</strong></div>
+              <div>الحضور: العائلة وزملاء الفريق والأصدقاء 🥂</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateCareer?.((prev) => ({ ...prev, pendingWedding: null }));
+                soundFX.playChime();
+                setGameRoomToast('💐 بارك الله لكما وبارك عليكما وجمع بينكما في خير!');
+              }}
+              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold"
+            >
+              إتمام الحفل والعودة للمنزل 🎊
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Furniture Arrangement Mode */}
+      {furnitureEditOpen && onUpdateCareer && (
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:w-96 z-[55] bg-[#0b1320]/95 border-2 border-amber-500/50 rounded-2xl p-4 space-y-3 shadow-2xl">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-extrabold text-amber-300">🪑 وضع ترتيب وتعديل أثاث المنزل</div>
+            <button
+              type="button"
+              onClick={() => setFurnitureEditOpen(false)}
+              className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[11px] font-bold"
+            >
+              تم
+            </button>
+          </div>
+          {(career.houseFurniture ?? []).length === 0 ? (
+            <div className="text-xs text-slate-400">
+              لم تشترِ أثاثاً إضافياً بعد. تفضل بزيارة متجر الإلكترونيات والأثاث في الساحة!
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-52 overflow-y-auto">
+              {(career.houseFurniture ?? []).map((item) => (
+                <div key={item.id} className="p-2.5 rounded-xl bg-[#080d14] border border-slate-800 space-y-1.5">
+                  <div className="flex justify-between text-xs font-bold text-white">
+                    <span>{item.name}</span>
+                    <span className="text-sky-400 font-mono-num">
+                      X:{item.x.toFixed(1)} · Z:{item.z.toFixed(1)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      { label: 'يمين →', dx: 1, dz: 0 },
+                      { label: '← يسار', dx: -1, dz: 0 },
+                      { label: 'أمام ↑', dx: 0, dz: -1 },
+                      { label: 'خلف ↓', dx: 0, dz: 1 },
+                    ].map((btn) => (
+                      <button
+                        key={btn.label}
+                        type="button"
+                        onClick={() =>
+                          onUpdateCareer((prev) => ({
+                            ...prev,
+                            houseFurniture: (prev.houseFurniture ?? []).map((f) =>
+                              f.id === item.id
+                                ? { ...f, x: Math.max(-10, Math.min(10, f.x + btn.dx)), z: Math.max(-10, Math.min(10, f.z + btn.dz)) }
+                                : f
+                            ),
+                          }))
+                        }
+                        className="px-2 py-1 rounded bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-[10px] font-bold text-slate-200"
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

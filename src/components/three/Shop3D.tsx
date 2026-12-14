@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { DoorOpen, ShoppingBag, Smartphone, Sparkles, Users, X } from 'lucide-react';
-import { getClubById } from '../../engine/careerLogic';
+import {
+  BED_UPGRADES,
+  CLOTHING_CATALOG,
+  ELECTRONICS_AND_FURNITURE_CATALOG,
+} from '../../data/clubs';
+import {
+  buyBedUpgrade,
+  buyClothingItem,
+  buyElectronicOrFurniture,
+  getClubById,
+} from '../../engine/careerLogic';
 import { readGamepadSnapshot, useDeviceMode } from '../../engine/deviceControl';
 import { getInvitableGuests, InvitableGuest } from '../../engine/socialInvites';
 import { animatePlayerRig, createPlayerModel, PlayerRig } from '../../three/models';
@@ -17,7 +27,8 @@ export type EnterableShopKind =
   | 'dealership'
   | 'grocery'
   | 'restaurant'
-  | 'market';
+  | 'market'
+  | 'electronics_store';
 
 interface Shop3DProps {
   shopKind: EnterableShopKind;
@@ -35,6 +46,7 @@ interface Shop3DProps {
   }) => boolean;
   onToyBought?: () => void;
   onOpenPhone?: () => void;
+  onUpdateCareer?: (updater: (prev: CareerState) => CareerState) => void;
 }
 
 const SHOP_META: Record<
@@ -77,6 +89,12 @@ const SHOP_META: Record<
     wallColor: '#1e1b4b',
     floorColor: '#eef2ff',
   },
+  electronics_store: {
+    title: '💻 متجر الإلكترونيات والأثاث والملابس',
+    accent: '#38bdf8',
+    wallColor: '#0f172a',
+    floorColor: '#f1f5f9',
+  },
 };
 
 export default function Shop3D({
@@ -88,6 +106,7 @@ export default function Shop3D({
   onCityPurchase,
   onToyBought,
   onOpenPhone,
+  onUpdateCareer,
 }: Shop3DProps) {
   const [deviceMode] = useDeviceMode();
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -683,6 +702,92 @@ export default function Shop3D({
                 </div>
               </button>
             ))}
+          </div>
+        )}
+
+        {(shopKind === 'electronics_store' || shopKind === 'market') && onUpdateCareer && (
+          <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
+            {shopKind === 'electronics_store' && (
+              <>
+                <div className="text-xs font-extrabold text-sky-300">🎮 الأجهزة الإلكترونية والأثاث (سوني 5/4/3/2/1، PC، لابتوب، أيباد، ساعات، شاشات، أثاث)</div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {ELECTRONICS_AND_FURNITURE_CATALOG.map((item) => {
+                    const owned = (career.electronicsOwned ?? []).includes(item.id);
+                    const isFurn = item.category === 'furniture' || item.category === 'tv';
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={(!isFurn && owned) || career.bankBalance < item.price}
+                        onClick={() => {
+                          onUpdateCareer((prev) =>
+                            buyElectronicOrFurniture(prev, item.id, item.name, item.price, isFurn)
+                          );
+                          soundFX.playChime();
+                          showToast(`✨ تم شراء ${item.name}!`);
+                        }}
+                        className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-sky-400 text-right text-white disabled:opacity-50"
+                      >
+                        <div className="text-[11px] font-extrabold">{item.name}</div>
+                        <div className="text-[10px] font-mono-num font-bold text-amber-300 mt-1">
+                          {!isFurn && owned ? 'مملوك ✓' : `$${item.price.toLocaleString()}`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="text-xs font-extrabold text-emerald-300 pt-1">🛏️ ترقية السرير (راحة أكثر واستيقاظ مبكر)</div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {BED_UPGRADES.map((bed) => {
+                    const owned = (career.bedLevel ?? 1) >= bed.level;
+                    return (
+                      <button
+                        key={bed.level}
+                        type="button"
+                        disabled={owned || career.bankBalance < bed.price}
+                        onClick={() => {
+                          onUpdateCareer((prev) => buyBedUpgrade(prev, bed.level, bed.price));
+                          soundFX.playChime();
+                          showToast(`🛏️ تم الترقية إلى ${bed.name}!`);
+                        }}
+                        className="p-2 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-emerald-400 text-right text-white disabled:opacity-50"
+                      >
+                        <div className="text-[11px] font-extrabold">{bed.name}</div>
+                        <div className="text-[10px] font-mono-num font-bold text-emerald-300">
+                          {owned ? 'مملوك ✓' : `$${bed.price.toLocaleString()}`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            <div className="text-xs font-extrabold text-pink-300 pt-1">👔 ملابس فاخرة لك ولعائلتك</div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {CLOTHING_CATALOG.map((cl) => {
+                const owned = (career.wardrobe ?? []).some((w) => w.id === cl.id);
+                return (
+                  <button
+                    key={cl.id}
+                    type="button"
+                    disabled={owned || career.bankBalance < cl.price}
+                    onClick={() => {
+                      onUpdateCareer((prev) => buyClothingItem(prev, cl));
+                      soundFX.playChime();
+                      showToast(`👔 تم شراء ${cl.name}!`);
+                    }}
+                    className="p-2 rounded-xl bg-slate-900/90 border border-slate-700 hover:border-pink-400 text-right text-white disabled:opacity-50"
+                  >
+                    <div className="text-[11px] font-extrabold">{cl.name}</div>
+                    <div className="text-[10px] font-mono-num font-bold text-amber-300">
+                      {owned ? 'في الخزانة ✓' : `$${cl.price.toLocaleString()}`}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
